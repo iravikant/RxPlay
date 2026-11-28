@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.clip
@@ -58,7 +59,7 @@ import com.rxplay.app.core.util.formatDuration
 
 /** Glass-style chip cluster shown at the top-right of the full player: speed · favorite · sleep timer · queue. */
 @Composable
-fun PlayerTopActions(vm: PlayerViewModel, mediaId: String?, speed: Float) {
+fun PlayerTopActions(vm: PlayerViewModel, mediaId: String?, speed: Float, onStop: () -> Unit) {
     val favs by vm.favoriteIds.collectAsStateWithLifecycle()
     val sleep by vm.sleepRemaining.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
@@ -88,6 +89,9 @@ fun PlayerTopActions(vm: PlayerViewModel, mediaId: String?, speed: Float) {
         GlassChip(onClick = { showSleep = true }, label = "Sleep timer", active = sleep != null) {
             Icon(Icons.Rounded.Bedtime, null, Modifier.size(20.dp), tint = if (sleep != null) MaterialTheme.colorScheme.secondary else muted)
             sleep?.let { Text(formatDuration(it), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall) }
+        }
+        GlassChip(onClick = onStop, label = "Stop playback") {
+            Icon(Icons.Rounded.Stop, null, Modifier.size(20.dp), tint = muted)
         }
         GlassChip(onClick = { showQueue = true }, label = "Queue") {
             Icon(Icons.Rounded.QueueMusic, null, Modifier.size(20.dp), tint = muted)

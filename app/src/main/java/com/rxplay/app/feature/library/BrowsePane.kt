@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MusicNote
+import com.rxplay.app.core.designsystem.EmptyState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,15 +40,16 @@ fun BrowsePane(kind: BrowseKind, vm: LibraryViewModel, padding: PaddingValues, o
     val bottom = padding.calculateBottomPadding() + 8.dp
 
     if (open == null) {
-        if (list.isEmpty()) Text("Nothing here yet.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (list.isEmpty()) EmptyState(Icons.Rounded.MusicNote, "Nothing here yet", "Groups appear as soon as your library is scanned.")
         LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {
             items(list, key = { it.key }, contentType = { "group" }) { g ->
                 Row(Modifier.fillMaxWidth().clickable { openKey = g.key }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Artwork(g.artwork, Modifier.size(56.dp), corner = 14.dp)
-                    Column(Modifier.padding(start = 14.dp)) {
-                        Text(g.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Text(g.title, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(g.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -59,7 +63,10 @@ private fun GroupDetail(g: TrackGroup, vm: LibraryViewModel, bottom: Dp, onBack:
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text(g.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(g.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(g.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         PlayShuffleRow(true, onPlay = { vm.play(g.tracks, 0) }, onShuffle = { vm.play(g.tracks.shuffled(), 0) })
         LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {

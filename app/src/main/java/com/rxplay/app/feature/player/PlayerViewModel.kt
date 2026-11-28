@@ -40,6 +40,7 @@ class PlayerViewModel @Inject constructor(
     fun removeQueueItem(i: Int) = controller.removeQueueItem(i)
     fun moveQueueItem(from: Int, to: Int) = controller.moveQueueItem(from, to)
     fun clearQueue() = controller.clearQueue()
+    fun stop() = controller.stopPlayback()
     fun startSleepTimer(minutes: Int, fade: Boolean) = controller.startSleepTimer(minutes, fade)
     fun cancelSleepTimer() = controller.cancelSleepTimer()
     fun toggleFavorite() {

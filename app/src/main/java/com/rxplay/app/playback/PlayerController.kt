@@ -276,6 +276,15 @@ class PlayerController @Inject constructor(
     }
     fun clearQueue() = withController { it.stop(); it.clearMediaItems() }
 
+    /** Ends the playback session: stops audio, clears the queue, cancels the sleep timer and any fade. */
+    fun stopPlayback() {
+        cancelSleepTimer(); fadeJob?.cancel()
+        withController { c ->
+            if (ScheduleRuntime.active.getAndSet(-1L) != -1L) { c.repeatMode = Player.REPEAT_MODE_OFF; c.shuffleModeEnabled = false }
+            c.stop(); c.clearMediaItems(); c.volume = 1f
+        }
+    }
+
     // ---- sleep timer (pause + optional 10s fade-out) ----
     fun startSleepTimer(minutes: Int, fade: Boolean) {
         if (minutes <= 0) return

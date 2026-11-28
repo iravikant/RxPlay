@@ -8,7 +8,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.text.font.FontWeight
+import com.rxplay.app.core.designsystem.EmptyState
+import com.rxplay.app.core.designsystem.IconTile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -50,16 +55,25 @@ fun PlaylistsPane(padding: PaddingValues, vm: PlaylistViewModel = hiltViewModel(
 
     LazyColumn(contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().clickable { creating = true }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.secondary)
+            Row(
+                Modifier.fillMaxWidth().clickable { creating = true }.padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconTile(Icons.Rounded.Add, tint = MaterialTheme.colorScheme.onSurface)
                 Text("New playlist", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleSmall)
             }
         }
-        if (playlists.isEmpty()) item { Text("No playlists yet. Use ⋮ on any song to add it to one.", Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (playlists.isEmpty()) item {
+            EmptyState(Icons.AutoMirrored.Rounded.PlaylistPlay, "No playlists yet", "Use ⋮ on any song to add it to a playlist.", Modifier.fillMaxWidth().padding(top = 24.dp))
+        }
         items(playlists, key = { it.id }) { pl ->
-            Column(Modifier.fillMaxWidth().clickable { openId = pl.id }.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                Text(pl.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${pl.count} song" + if (pl.count == 1) "" else "s", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().clickable { openId = pl.id }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.AutoMirrored.Rounded.PlaylistPlay)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(pl.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${pl.count} song" + if (pl.count == 1) "" else "s", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

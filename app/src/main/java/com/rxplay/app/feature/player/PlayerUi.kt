@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
@@ -111,6 +112,7 @@ fun MiniPlayer(vm: PlayerViewModel, onExpand: () -> Unit, modifier: Modifier = M
                         PlayPauseIcon(s.isPlaying, s.isBuffering)
                     }
                     IconButton(onClick = vm::next) { Icon(Icons.Rounded.SkipNext, "Next") }
+                    IconButton(onClick = vm::stop) { Icon(Icons.Rounded.Stop, "Stop playback") }
                 }
                 MiniProgress(vm.position, s.durationMs)
             }
@@ -180,7 +182,7 @@ fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, "Collapse player", Modifier.size(32.dp)) }
                 Spacer(Modifier.weight(1f))
-                PlayerTopActions(vm, s.mediaId, s.speed)
+                PlayerTopActions(vm, s.mediaId, s.speed, onStop = { vm.stop(); onCollapse() })
             }
 
             if (landscape) {

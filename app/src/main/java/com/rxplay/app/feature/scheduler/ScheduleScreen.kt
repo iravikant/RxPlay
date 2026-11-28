@@ -1,6 +1,7 @@
 package com.rxplay.app.feature.scheduler
 
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,18 +11,27 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rxplay.app.core.designsystem.Artwork
+import com.rxplay.app.core.designsystem.EmptyState
+import com.rxplay.app.core.designsystem.InfoBanner
+import com.rxplay.app.core.designsystem.ScreenGutter
+import com.rxplay.app.core.designsystem.ScreenHeader
 import com.rxplay.app.core.permissions.AudioPermissionGate
 import com.rxplay.app.data.local.ScheduleEntity
 import com.rxplay.app.scheduler.ScheduleCalc
@@ -42,19 +52,23 @@ fun ScheduleScreen(padding: PaddingValues, vm: ScheduleViewModel = hiltViewModel
 
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Text("Schedules", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp))
-                if (!exact) ExactAlarmBanner { vm.exactSettingsIntent()?.let { runCatching { context.startActivity(it) } } }
+                ScreenHeader(
+                    "Schedules",
+                    subtitle = if (items.isEmpty()) "Wake up or wind down to your music" else "${items.count { it.entity.enabled }} of ${items.size} active",
+                )
+                if (!exact) InfoBanner(
+                    Icons.Rounded.Warning, "Exact alarms are off, so schedules may start a few minutes late. Allow “Alarms & reminders” for precise timing.",
+                    warning = true, actionLabel = "Allow", onAction = { vm.exactSettingsIntent()?.let { runCatching { context.startActivity(it) } } },
+                )
                 if (items.isEmpty()) {
-                    Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                        Icon(Icons.Rounded.Alarm, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(40.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Text("Wake up to your music", style = MaterialTheme.typography.titleMedium)
-                        Text("Pick a track and a time — RxPlay starts it for you.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    EmptyState(
+                        Icons.Rounded.Alarm, "Wake up to your music", "Pick a song and a time — RxPlay starts it for you, even when the app is closed.",
+                        actionLabel = "Create a schedule", onAction = { creating = true },
+                    )
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         items(items, key = { it.entity.id }) { item ->
                             ScheduleCard(item, exact, onToggle = { vm.setEnabled(item.entity.id, it) }, onEdit = { editing = item.entity }, onDelete = { vm.delete(item.entity.id) })
@@ -62,10 +76,12 @@ fun ScheduleScreen(padding: PaddingValues, vm: ScheduleViewModel = hiltViewModel
                     }
                 }
             }
-            FloatingActionButton(
+            if (items.isNotEmpty()) ExtendedFloatingActionButton(
                 onClick = { creating = true },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = padding.calculateBottomPadding() + 16.dp),
-            ) { Icon(Icons.Rounded.Add, "New schedule") }
+                icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New schedule") },
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenGutter, bottom = padding.calculateBottomPadding() + 16.dp),
+            )
         }
         if (creating || editing != null) {
             ScheduleEditorSheet(initial = editing, onDismiss = { creating = false; editing = null }, onSave = { vm.save(it); creating = false; editing = null })
@@ -73,36 +89,34 @@ fun ScheduleScreen(padding: PaddingValues, vm: ScheduleViewModel = hiltViewModel
     }
 }
 
-@Composable
-private fun ExactAlarmBanner(onAllow: () -> Unit) {
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.tertiary)
-            Text(
-                "Exact alarms are off, so schedules may start a few minutes late. Allow “Alarms & reminders” for precise timing.",
-                Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(onClick = onAllow) { Text("Allow") }
-        }
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScheduleCard(item: ScheduleItem, exact: Boolean, onToggle: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val e = item.entity
     val timeFmt = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, shadowElevation = 2.dp) {
-        Column(Modifier.padding(16.dp)) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+        Column(Modifier.padding(18.dp)) {
+            // Time + recurrence on the left, enable switch on the right.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Artwork(e.artworkUri?.let(Uri::parse), Modifier.size(56.dp), corner = 14.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    Text(LocalTime.of(e.hour, e.minute).format(timeFmt), style = MaterialTheme.typography.headlineSmall)
-                    Text(e.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    Text(ScheduleCalc.describeDays(e.daysMask, e.oneTimeEpochDay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f).alpha(if (e.enabled) 1f else 0.55f)) {
+                    Text(LocalTime.of(e.hour, e.minute).format(timeFmt), style = MaterialTheme.typography.headlineMedium)
+                    Text(ScheduleCalc.describeDays(e.daysMask, e.oneTimeEpochDay), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = e.enabled, onCheckedChange = onToggle)
             }
-            Spacer(Modifier.height(10.dp))
+
+            // What will play
+            Row(
+                Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(10.dp).alpha(if (e.enabled) 1f else 0.55f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Artwork(e.artworkUri?.let(Uri::parse), Modifier.size(48.dp), corner = 14.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(e.artist.ifBlank { if (e.playlistId != null) "Playlist" else "Unknown artist" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
             val options = buildList {
                 if (e.durationMin > 0) add("Stops after ${e.durationMin} min")
                 if (e.fadeInSec > 0) add("${e.fadeInSec}s fade-in")
@@ -110,27 +124,50 @@ private fun ScheduleCard(item: ScheduleItem, exact: Boolean, onToggle: (Boolean)
                 if (e.repeatTrack) add("Repeat")
                 if (!exact) add("Approximate time")
             }
-            if (options.isNotEmpty()) Text(options.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                when {
-                    !e.enabled -> "Off"
-                    item.next == null -> "No upcoming run"
-                    else -> "Next: " + item.next.format(DateTimeFormatter.ofPattern("EEE, d MMM")) + ", " + item.next.format(timeFmt)
-                },
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary,
-            )
-            item.lastLog?.let { log ->
-                val bad = log.status != "STARTED"
+            if (options.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { OptionChip(it) }
+            }
+
+            // Next run + last result
+            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Schedule, null, Modifier.size(18.dp), tint = if (e.enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    (if (bad) "Last run failed: " else "Last run: ") + log.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (bad) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    when {
+                        !e.enabled -> "Off"
+                        item.next == null -> "No upcoming run"
+                        else -> "Next: " + item.next.format(DateTimeFormatter.ofPattern("EEE, d MMM")) + ", " + item.next.format(timeFmt)
+                    },
+                    Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge,
+                    color = if (e.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, "Edit schedule") }
-                IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "Delete schedule") }
+            item.lastLog?.let { log ->
+                val bad = log.status != "STARTED"
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+                    if (bad) Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Text(
+                        (if (bad) "Last run failed: " else "Last run: ") + log.message,
+                        Modifier.padding(start = if (bad) 8.dp else 0.dp), style = MaterialTheme.typography.bodySmall,
+                        color = if (bad) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp)); Text("  Edit") }
+                TextButton(onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary)) {
+                    Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)); Text("  Delete")
+                }
             }
         }
     }
+}
+
+@Composable
+private fun OptionChip(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }

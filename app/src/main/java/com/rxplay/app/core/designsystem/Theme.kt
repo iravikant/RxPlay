@@ -1,7 +1,10 @@
 package com.rxplay.app.core.designsystem
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -9,7 +12,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
+// ---- Brand palette (Grey · White · Warm) ----
 val WarmWhite = Color(0xFFFAF8F4)
 val PureWhite = Color(0xFFFFFFFF)
 val LightGrey = Color(0xFFE8E7E5)
@@ -21,26 +28,69 @@ val Terracotta = Color(0xFFCB806B)
 private val InkDark = Color(0xFF1C1D1F)
 private val SurfaceDark = Color(0xFF28292C)
 
+/**
+ * Every surface role is defined explicitly. Leaving the M3 "surfaceContainer*" roles unset makes Material fall back
+ * to its purple-tinted defaults, which is what made list/search/chip surfaces look off-brand.
+ */
 private val LightScheme = lightColorScheme(
     primary = Charcoal, onPrimary = WarmWhite,
-    primaryContainer = WarmBeige, onPrimaryContainer = Charcoal,
+    primaryContainer = Color(0xFFF1E3D0), onPrimaryContainer = Charcoal,
     secondary = WarmAmber, onSecondary = Charcoal,
+    secondaryContainer = Color(0xFFF7E6D0), onSecondaryContainer = Charcoal,
     tertiary = Terracotta, onTertiary = PureWhite,
+    tertiaryContainer = Color(0xFFF5DED7), onTertiaryContainer = Charcoal,
     background = WarmWhite, onBackground = Charcoal,
     surface = PureWhite, onSurface = Charcoal,
-    surfaceVariant = LightGrey, onSurfaceVariant = MediumGrey,
-    outline = MediumGrey,
+    surfaceVariant = LightGrey, onSurfaceVariant = Color(0xFF6E7073),
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = PureWhite,
+    surfaceContainerLow = Color(0xFFFBF9F6),
+    surfaceContainer = Color(0xFFF5F2EC),
+    surfaceContainerHigh = Color(0xFFEFEBE4),
+    surfaceContainerHighest = Color(0xFFE8E3DB),
+    outline = MediumGrey, outlineVariant = Color(0xFFE4DFD7),
 )
 
 private val DarkScheme = darkColorScheme(
     primary = WarmBeige, onPrimary = Charcoal,
     primaryContainer = Color(0xFF4A4338), onPrimaryContainer = WarmBeige,
     secondary = WarmAmber, onSecondary = InkDark,
+    secondaryContainer = Color(0xFF4D3B26), onSecondaryContainer = Color(0xFFF7E6D0),
     tertiary = Terracotta, onTertiary = InkDark,
+    tertiaryContainer = Color(0xFF55352D), onTertiaryContainer = Color(0xFFF5DED7),
     background = InkDark, onBackground = WarmWhite,
     surface = SurfaceDark, onSurface = WarmWhite,
     surfaceVariant = Color(0xFF38393C), onSurfaceVariant = Color(0xFFB4B5B7),
-    outline = MediumGrey,
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = Color(0xFF17181A),
+    surfaceContainerLow = Color(0xFF222326),
+    surfaceContainer = Color(0xFF2C2D30),
+    surfaceContainerHigh = Color(0xFF353639),
+    surfaceContainerHighest = Color(0xFF3E3F43),
+    outline = MediumGrey, outlineVariant = Color(0xFF45464A),
+)
+
+private val Base = Typography()
+
+/** Tighter, heavier headings and calmer body text: clear hierarchy without a custom font download. */
+val RxTypography = Typography(
+    displaySmall = Base.displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+    headlineLarge = Base.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+    headlineMedium = Base.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+    headlineSmall = Base.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+    titleLarge = Base.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
+    titleMedium = Base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    titleSmall = Base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    bodyLarge = Base.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+    bodyMedium = Base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+    labelLarge = Base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    labelMedium = Base.labelMedium.copy(fontWeight = FontWeight.Medium),
+    labelSmall = Base.labelSmall.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
+)
+
+val RxShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp),
 )
 
 /** The app's effective dark mode (respects the in-app theme override, unlike isSystemInDarkTheme()). */
@@ -49,7 +99,7 @@ val LocalRxDark = staticCompositionLocalOf { false }
 @Composable
 fun RxPlayTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalRxDark provides darkTheme) {
-        MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, content = content)
+        MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, typography = RxTypography, shapes = RxShapes, content = content)
     }
 }
 

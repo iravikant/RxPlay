@@ -7,7 +7,14 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import android.os.Bundle
 import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.rxplay.app.app.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -46,7 +53,28 @@ class RxPlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(openApp).build()
+        // Notification / lock-screen Stop button: ends the session (stops audio and clears the queue),
+        // matching the Stop button inside the app.
+        val stopCommand = SessionCommand(ACTION_STOP, Bundle.EMPTY)
+        val stopButton = CommandButton.Builder(CommandButton.ICON_STOP).setDisplayName("Stop").setSessionCommand(stopCommand).build()
+        session = MediaSession.Builder(this, player)
+            .setSessionActivity(openApp)
+            .setMediaButtonPreferences(ImmutableList.of(stopButton))
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(stopCommand).build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
+                }
+
+                override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+                    if (customCommand.customAction == ACTION_STOP) {
+                        session.player.stop(); session.player.clearMediaItems()
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                }
+            })
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -63,4 +91,6 @@ class RxPlaybackService : MediaSessionService() {
         session = null
         super.onDestroy()
     }
+
+    private companion object { const val ACTION_STOP = "com.rxplay.app.action.STOP_PLAYBACK" }
 }

@@ -173,6 +173,7 @@ fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
         // Screen-size adaptation: landscape/tablet → two panes; short phones → smaller controls.
         val landscape = maxWidth > maxHeight
         val compact = maxHeight < 640.dp || landscape
+        val stopAndCollapse = { vm.stop(); onCollapse() }
 
         BlurredArtwork(s.artworkUri, Modifier.fillMaxSize().alpha(0.55f), blurRadius = 48.dp)
         // Warm gradient over the blurred art keeps text legible for any cover.
@@ -182,13 +183,16 @@ fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, "Collapse player", Modifier.size(32.dp)) }
                 Spacer(Modifier.weight(1f))
-                PlayerTopActions(vm, s.mediaId, s.speed, onStop = { vm.stop(); onCollapse() })
+                PlayerTopActions(vm)
             }
 
             if (landscape) {
                 Row(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
                     ArtworkArea(s, { artScale.value }, Modifier.weight(1f).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight().widthIn(max = 520.dp), verticalArrangement = Arrangement.Center) {
+                        // Speed · favorite · stop sit between the artwork and the track name.
+                        PlayerQuickActions(vm, s.mediaId, s.speed, onStop = stopAndCollapse)
+                        Spacer(Modifier.height(12.dp))
                         TrackInfo(s, vm)
                         Spacer(Modifier.height(8.dp))
                         RxSeekBar(vm.position, s.durationMs, mediaKey = s.mediaId, onSeek = vm::seekTo)
@@ -196,8 +200,10 @@ fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
                     }
                 }
             } else {
-                // Artwork takes whatever space is left; info, seek bar and controls are pinned to the bottom.
+                // Artwork takes whatever space is left; actions, info, seek bar and controls are pinned below it.
                 ArtworkArea(s, { artScale.value }, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
+                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                PlayerQuickActions(vm, s.mediaId, s.speed, onStop = stopAndCollapse)
                 Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                 Column(Modifier.fillMaxWidth().widthIn(max = 560.dp)) {
                     TrackInfo(s, vm)

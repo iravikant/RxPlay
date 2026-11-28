@@ -60,6 +60,13 @@ fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkView
     val sharedLink by linkVm.pending.collectAsStateWithLifecycle()
     LaunchedEffect(sharedLink) { if (sharedLink != null) tab = 3 }
 
+    // Back: close the full player (back to the mini player) and return to Home.
+    // On Home with the player closed, this handler is disabled and back exits the app as usual.
+    BackHandler(enabled = expanded || tab != 0) {
+        expanded = false
+        tab = 0
+    }
+
     Box(Modifier.fillMaxSize().background(RxGradients.backdrop(LocalRxDark.current))) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -103,7 +110,6 @@ fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkView
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
-            BackHandler { expanded = false }
             FullPlayerScreen(playerVm, onCollapse = { expanded = false })
         }
     }

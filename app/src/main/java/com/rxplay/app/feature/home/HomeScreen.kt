@@ -49,7 +49,11 @@ import java.time.format.DateTimeFormatter
 private val HeroInk = Color(0xFF1C1D1F)
 
 @Composable
-fun HomeScreen(padding: PaddingValues, vm: LibraryViewModel = hiltViewModel(), playerVm: PlayerViewModel = hiltViewModel()) {
+fun HomeScreen(
+    padding: PaddingValues,
+    vm: LibraryViewModel = hiltViewModel(),
+    playerVm: PlayerViewModel = hiltViewModel()
+) {
     AudioPermissionGate {
         LaunchedEffect(Unit) { vm.ensureLoaded() }
         val state by vm.uiState.collectAsStateWithLifecycle()
@@ -60,12 +64,31 @@ fun HomeScreen(padding: PaddingValues, vm: LibraryViewModel = hiltViewModel(), p
         val player by playerVm.state.collectAsStateWithLifecycle()
 
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = padding.calculateBottomPadding() + 24.dp),
         ) {
-            Column(Modifier.padding(start = ScreenGutter, end = ScreenGutter, top = 24.dp, bottom = 18.dp)) {
-                Text(today.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, letterSpacing = 1.sp)
-                Text(greeting, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
+            Column(
+                Modifier.padding(
+                    start = ScreenGutter,
+                    end = ScreenGutter,
+                    top = 24.dp,
+                    bottom = 18.dp
+                )
+            ) {
+                Text(
+                    today.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    greeting,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             HeroCard(
@@ -78,14 +101,26 @@ fun HomeScreen(padding: PaddingValues, vm: LibraryViewModel = hiltViewModel(), p
 
             if (recent.isNotEmpty()) {
                 SectionHeader("Recently added", caption = "${recent.size} songs")
-                LazyRow(contentPadding = PaddingValues(horizontal = ScreenGutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    itemsIndexed(recent, key = { _, t -> t.id }, contentType = { _, _ -> "recent" }) { index, track ->
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = ScreenGutter),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(
+                        recent,
+                        key = { _, t -> t.id },
+                        contentType = { _, _ -> "recent" }) { index, track ->
                         val current = player.mediaId == track.id.toString()
                         ArtCard(
                             title = track.title, artist = track.artist.ifBlank { "Unknown artist" },
                             isCurrent = current, isPlaying = current && player.isPlaying,
                             onClick = { vm.play(recent, index) },
-                            artwork = { mod -> Artwork(track.artworkUri, modifier = mod, corner = 22.dp) },
+                            artwork = { mod ->
+                                Artwork(
+                                    track.artworkUri,
+                                    modifier = mod,
+                                    corner = 22.dp
+                                )
+                            },
                         )
                     }
                 }
@@ -104,23 +139,67 @@ fun HomeScreen(padding: PaddingValues, vm: LibraryViewModel = hiltViewModel(), p
 /** Library summary + the two primary actions on the brand gradient (Charcoal → Amber). */
 @Composable
 private fun HeroCard(totalCount: Int?, onPlayAll: (() -> Unit)?, onShuffle: (() -> Unit)?) {
-    Box(Modifier.padding(horizontal = ScreenGutter).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(RxGradients.accent)) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 56.dp, y = (-56).dp).size(180.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
-        Box(Modifier.align(Alignment.BottomEnd).offset(x = (-36).dp, y = 64.dp).size(120.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f)))
+    Box(
+        Modifier
+            .padding(horizontal = ScreenGutter)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(32.dp))
+            .background(RxGradients.accent)
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 56.dp, y = (-56).dp)
+                .size(180.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.08f))
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = (-36).dp, y = 64.dp)
+                .size(120.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.06f))
+        )
 
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("YOUR LIBRARY", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f), letterSpacing = 1.sp)
+            Text(
+                "YOUR LIBRARY",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.72f),
+                letterSpacing = 1.sp
+            )
             Text(
                 if (totalCount != null) "$totalCount songs" else "Your music, offline",
                 style = MaterialTheme.typography.headlineMedium, color = Color.White,
             )
-            Text("Everything on your device, ready to play.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.78f))
+            Text(
+                "Everything on your device, ready to play.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.78f)
+            )
 
             if (onPlayAll != null && onShuffle != null) {
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HeroButton("Play all", Icons.Rounded.PlayArrow, container = Color.White, content = HeroInk, modifier = Modifier.weight(1f), onClick = onPlayAll)
-                    HeroButton("Shuffle", Icons.Rounded.Shuffle, container = Color.White.copy(alpha = 0.16f), content = Color.White, border = Color.White.copy(alpha = 0.35f), modifier = Modifier.weight(1f), onClick = onShuffle)
+                    HeroButton(
+                        "Play all",
+                        Icons.Rounded.PlayArrow,
+                        container = Color.White,
+                        content = HeroInk,
+                        modifier = Modifier.weight(1f),
+                        onClick = onPlayAll
+                    )
+                    HeroButton(
+                        "Shuffle",
+                        Icons.Rounded.Shuffle,
+                        container = Color.White.copy(alpha = 0.16f),
+                        content = Color.White,
+                        border = Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.weight(1f),
+                        onClick = onShuffle
+                    )
                 }
             }
         }
@@ -128,12 +207,24 @@ private fun HeroCard(totalCount: Int?, onPlayAll: (() -> Unit)?, onShuffle: (() 
 }
 
 @Composable
-private fun HeroButton(label: String, icon: ImageVector, container: Color, content: Color, modifier: Modifier = Modifier, border: Color? = null, onClick: () -> Unit) {
+private fun HeroButton(
+    label: String,
+    icon: ImageVector,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+    border: Color? = null,
+    onClick: () -> Unit
+) {
     val shape = RoundedCornerShape(18.dp)
     Row(
-        modifier.heightIn(min = 50.dp).clip(shape).background(container)
+        modifier
+            .heightIn(min = 50.dp)
+            .clip(shape)
+            .background(container)
             .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = content)
@@ -147,34 +238,71 @@ private fun HeroButton(label: String, icon: ImageVector, container: Color, conte
  * chip instead of a white disc over the cover, and the song that is playing now is marked with an amber ring + equalizer icon.
  */
 @Composable
-private fun ArtCard(title: String, artist: String, isCurrent: Boolean, isPlaying: Boolean, onClick: () -> Unit, artwork: @Composable (Modifier) -> Unit) {
+private fun ArtCard(
+    title: String,
+    artist: String,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    artwork: @Composable (Modifier) -> Unit
+) {
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.width(160.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
+    Column(
+        Modifier
+            .width(160.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick)
+            .padding(bottom = 12.dp)   // keeps the artist text clear of the rounded bottom corners
+    ) {
         Box {
             artwork(
-                Modifier.fillMaxWidth().aspectRatio(1f)
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
                     .shadow(if (isCurrent) 0.dp else 6.dp, shape, clip = false)
-                    .border(if (isCurrent) 2.5.dp else 1.dp, if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape),
+                    .border(
+                        if (isCurrent) 2.5.dp else 1.dp,
+                        if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant.copy(
+                            alpha = 0.6f
+                        ),
+                        shape
+                    ),
             )
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
-                    if (isPlaying) "Playing $title" else "Play $title", Modifier.size(22.dp), tint = Color.White,
+                    if (isPlaying) "Playing $title" else "Play $title",
+                    Modifier.size(22.dp),
+                    tint = Color.White,
                 )
             }
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
             color = if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
-            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp),
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
         Text(
-            artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+            artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
         )
     }
 }

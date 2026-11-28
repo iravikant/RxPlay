@@ -1,39 +1,37 @@
 package com.rxplay.app.feature.player
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +48,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,18 +61,46 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rxplay.app.core.designsystem.Artwork
 import com.rxplay.app.core.util.formatDuration
 
-/** Glass-style chip cluster shown at the top-right of the full player: speed · favorite · sleep timer · queue. */
+/** Top-right of the full player: sleep timer · queue. */
 @Composable
-fun PlayerTopActions(vm: PlayerViewModel, mediaId: String?, speed: Float, onStop: () -> Unit) {
-    val favs by vm.favoriteIds.collectAsStateWithLifecycle()
+fun PlayerTopActions(vm: PlayerViewModel) {
     val sleep by vm.sleepRemaining.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurface
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassChip(onClick = { showSleep = true }, label = "Sleep timer", active = sleep != null) {
+            Icon(Icons.Rounded.Bedtime, null, Modifier.size(20.dp), tint = if (sleep != null) MaterialTheme.colorScheme.secondary else muted)
+            sleep?.let { Text(formatDuration(it), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall) }
+        }
+        GlassChip(onClick = { showQueue = true }, label = "Queue") {
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp), tint = muted)
+        }
+    }
+    if (showQueue) QueueSheet(vm) { showQueue = false }
+    if (showSleep) SleepDialog(vm, active = sleep != null) { showSleep = false }
+}
+
+/** Sits between the artwork and the track title: speed · favorite · stop. */
+@Composable
+fun PlayerQuickActions(
+    vm: PlayerViewModel,
+    mediaId: String?,
+    speed: Float,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val favs by vm.favoriteIds.collectAsStateWithLifecycle()
     var showSpeed by remember { mutableStateOf(false) }
     val isFav = mediaId?.toLongOrNull()?.let { it in favs } == true
     val muted = MaterialTheme.colorScheme.onSurface
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box {
             GlassChip(onClick = { showSpeed = true }, label = "Playback speed ${speedLabel(speed)}", active = speed != 1f) {
                 Text(speedLabel(speed), style = MaterialTheme.typography.labelLarge)
@@ -83,37 +115,39 @@ fun PlayerTopActions(vm: PlayerViewModel, mediaId: String?, speed: Float, onStop
                 }
             }
         }
-        GlassChip(onClick = vm::toggleFavorite, label = if (isFav) "Remove favorite" else "Add favorite", active = isFav, activeTint = MaterialTheme.colorScheme.tertiary) {
-            Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(20.dp), tint = if (isFav) MaterialTheme.colorScheme.tertiary else muted)
-        }
-        GlassChip(onClick = { showSleep = true }, label = "Sleep timer", active = sleep != null) {
-            Icon(Icons.Rounded.Bedtime, null, Modifier.size(20.dp), tint = if (sleep != null) MaterialTheme.colorScheme.secondary else muted)
-            sleep?.let { Text(formatDuration(it), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall) }
+        GlassChip(
+            onClick = vm::toggleFavorite,
+            label = if (isFav) "Remove favorite" else "Add favorite",
+            active = isFav,
+            activeTint = MaterialTheme.colorScheme.tertiary,
+        ) {
+            Icon(
+                if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(20.dp),
+                tint = if (isFav) MaterialTheme.colorScheme.tertiary else muted,
+            )
         }
         GlassChip(onClick = onStop, label = "Stop playback") {
             Icon(Icons.Rounded.Stop, null, Modifier.size(20.dp), tint = muted)
         }
-        GlassChip(onClick = { showQueue = true }, label = "Queue") {
-            Icon(Icons.Rounded.QueueMusic, null, Modifier.size(20.dp), tint = muted)
-        }
     }
-    if (showQueue) QueueSheet(vm) { showQueue = false }
-    if (showSleep) SleepDialog(vm, active = sleep != null) { showSleep = false }
 }
 
 private fun speedLabel(sp: Float) = "${if (sp % 1f == 0f) sp.toInt().toString() else sp.toString().trimEnd('0')}x"
 
 @Composable
 private fun GlassChip(
-    onClick: () -> Unit, label: String, active: Boolean = false,
-    activeTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.secondary,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    onClick: () -> Unit,
+    label: String,
+    active: Boolean = false,
+    activeTint: Color = MaterialTheme.colorScheme.secondary,
+    content: @Composable RowScope.() -> Unit,
 ) {
-    val bg by androidx.compose.animation.animateColorAsState(
-        if (active) activeTint.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f), label = "chip-bg",
+    val bg by animateColorAsState(
+        if (active) activeTint.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        label = "chip-bg",
     )
     Row(
-        Modifier.height(40.dp).clip(CircleShape).background(bg).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button)
+        Modifier.height(40.dp).clip(CircleShape).background(bg).clickable(onClick = onClick, role = Role.Button)
             .semantics { contentDescription = label }.padding(horizontal = 11.dp).defaultMinSize(minWidth = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, content = content,
     )
@@ -137,8 +171,10 @@ private fun QueueSheet(vm: PlayerViewModel, onDismiss: () -> Unit) {
                 ) {
                     Artwork(item.artworkUri, Modifier.size(44.dp), corner = 10.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (current) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            item.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (current) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                        )
                         Text(item.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { vm.moveQueueItem(i, i - 1) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up") }

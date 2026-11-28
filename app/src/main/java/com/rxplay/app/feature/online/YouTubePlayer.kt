@@ -2,6 +2,13 @@ package com.rxplay.app.feature.online
 
 import android.annotation.SuppressLint
 import android.os.Handler
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -19,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,9 +45,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rxplay.app.domain.YouTubeRef
 
 /**
+ * A one-off PiP playback command generated only by the floating window's
+ * explicit user Play/Pause action. The id ensures repeated taps are processed.
+ */
+data class YouTubePipCommand(val id: Long, val play: Boolean)
+
+/**
  * Official embedded YouTube player in a WebView.
  *  - visible video only; no audio extraction, no hidden/background playback
- *  - paused and the WebView paused whenever the app leaves the foreground
+ *  - paused when no video is visible; Android PiP keeps the video visible
+ *  - always pauses on screen-off (PiP is not screen-off background playback)
  *  - navigation away from YouTube hosts is blocked
  */
 @SuppressLint("SetJavaScriptEnabled")
@@ -48,12 +63,17 @@ fun YouTubePlayer(
     ref: YouTubeRef,
     onTitle: (String) -> Unit,
     onFailure: (String) -> Unit,
+    onReady: () -> Unit = {},
+    onPlaybackState: (Boolean) -> Unit = {},
+    pipCommand: YouTubePipCommand? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val title by rememberUpdatedState(onTitle)
     val fail by rememberUpdatedState(onFailure)
+    val playerReady by rememberUpdatedState(onReady)
+    val playbackState by rememberUpdatedState(onPlaybackState)
     var ready by remember(ref) { mutableStateOf(false) }
     val main = remember { Handler(Looper.getMainLooper()) }
     val origin = "https://${context.packageName}"
@@ -73,9 +93,10 @@ fun YouTubePlayer(
             }
             // Bridge only forwards harmless events; it is reachable from any frame, so it must never expose anything sensitive.
             addJavascriptInterface(object {
-                @JavascriptInterface fun onReady() { main.post { ready = true } }
+                @JavascriptInterface fun onReady() { main.post { ready = true; playerReady() } }
                 @JavascriptInterface fun onTitle(t: String) { main.post { title(t.take(200)) } }
-                @JavascriptInterface fun onError(code: Int) { main.post { fail(YouTubeEmbedHtml.errorMessage(code)) } }
+                @JavascriptInterface fun onError(code: Int) { main.post { playbackState(false); fail(YouTubeEmbedHtml.errorMessage(code)) } }
+                @JavascriptInterface fun onState(state: Int) { main.post { playbackState(state == 1) } }
             }, "Rx")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -92,17 +113,61 @@ fun YouTubePlayer(
         }
     }
 
+    // Send PiP controls to THIS WebView, never to Media3's (local audio) session.
+    // Waiting for iframe readiness avoids dropping a tap during loading. If the
+    // embed refuses programmatic resume, its own visible Play control remains
+    // available after expanding PiP.
+    LaunchedEffect(webView, pipCommand, ready) {
+        if (ready && pipCommand != null) {
+            val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            val activity = context.findHostActivity()
+            if (power.isInteractive && activity?.isInPictureInPictureMode == true) {
+                if (pipCommand.play) webView.onResume()
+                webView.evaluateJavascript(
+                    if (pipCommand.play) "rxPlay()" else "rxPause()",
+                    null,
+                )
+            }
+        }
+    }
+
     DisposableEffect(lifecycle, webView) {
+        val activity = context.findHostActivity()
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val pauseInvisibleVideo = {
+            webView.evaluateJavascript("rxPause()", null)
+            webView.onPause()
+            playbackState(false)
+        }
+        val screenOffReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> pauseInvisibleVideo()
+                    // Reactivate the WebView after unlocking; do NOT auto-resume the video.
+                    Intent.ACTION_SCREEN_ON -> if (power.isInteractive) webView.onResume()
+                }
+            }
+        }
+        // SCREEN_OFF is a system broadcast, not exported to other apps.
+        context.registerReceiver(screenOffReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        })
         val observer = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_STOP -> { webView.evaluateJavascript("rxPause()", null); webView.onPause() }
-                Lifecycle.Event.ON_START -> webView.onResume()
+                Lifecycle.Event.ON_STOP -> {
+                    val videoVisibleInPip = activity?.isInPictureInPictureMode == true && power.isInteractive
+                    if (!videoVisibleInPip) pauseInvisibleVideo()
+                }
+                Lifecycle.Event.ON_START -> if (power.isInteractive) webView.onResume()
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            context.unregisterReceiver(screenOffReceiver)
+            pauseInvisibleVideo()
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.stopLoading(); webView.loadUrl("about:blank"); webView.destroy()
         }
@@ -114,3 +179,11 @@ fun YouTubePlayer(
     }
 }
 
+
+private fun Context.findHostActivity(): Activity? {
+    var next: Context = this
+    while (true) {
+        if (next is Activity) return next
+        next = (next as? ContextWrapper)?.baseContext ?: return null
+    }
+}

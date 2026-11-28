@@ -45,6 +45,17 @@
             </intent-filter>
         </activity>
 
+        <!-- A visible YouTube iframe can shrink into Android Picture-in-Picture.
+             It is NOT an audio-only background service. -->
+        <activity
+            android:name=".feature.online.YouTubeVideoActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|uiMode"
+            android:theme="@style/Theme.RxPlay" />
+
         <service
             android:name=".playback.RxPlaybackService"
             android:exported="true"

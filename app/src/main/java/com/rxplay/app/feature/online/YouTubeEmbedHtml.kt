@@ -27,12 +27,13 @@ function onYouTubeIframeAPIReady(){
   player = new YT.Player('p',{width:'100%',height:'100%',$videoLine playerVars:{$vars},
     events:{
       onReady:function(){Rx.onReady();report();},
-      onStateChange:function(e){report();},
+      onStateChange:function(e){Rx.onState(e.data);report();},
       onError:function(e){Rx.onError(e.data);}
     }});
 }
 function report(){try{var d=player.getVideoData();if(d&&d.title){Rx.onTitle(d.title);}}catch(x){}}
-function rxPause(){try{player.pauseVideo();}catch(x){}}
+function rxPlay(){try{if(player){player.playVideo();}}catch(x){}}
+function rxPause(){try{if(player){player.pauseVideo();}}catch(x){}}
 </script></body></html>
 """.trimIndent()
     }

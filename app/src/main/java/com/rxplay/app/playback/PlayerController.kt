@@ -197,6 +197,22 @@ class PlayerController @Inject constructor(
         c.prepare(); c.play()
     }
 
+    /**
+     * Release media-session ownership before opening a visible embedded video.
+     * A simple pause would leave the last local track in the session and let the
+     * notification, Bluetooth buttons or Quick Settings resume the wrong source.
+     */
+    fun relinquishForExternalVideo() {
+        cancelSleepTimer()
+        fadeJob?.cancel()
+        ScheduleRuntime.active.set(-1L)
+        withController { c ->
+            c.stop()
+            c.clearMediaItems()
+            c.volume = 1f
+        }
+    }
+
     fun retry() = withController { it.prepare(); it.play() }
     fun pause() = withController { it.pause() }
 

@@ -17,6 +17,11 @@ import com.rxplay.app.core.util.fadeVolume
 import com.rxplay.app.data.local.ScheduleEntity
 import com.rxplay.app.scheduler.ScheduleRuntime
 import com.rxplay.app.data.UserDataRepository
+import com.rxplay.app.data.LibraryRepository
+import com.rxplay.app.core.util.QueueSnapshot
+import com.rxplay.app.core.util.SettingsStore
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +49,8 @@ import javax.inject.Singleton
 class PlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userData: UserDataRepository,
+    private val settings: SettingsStore,
+    private val library: LibraryRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _queue = MutableStateFlow(QueueState())
@@ -52,6 +59,9 @@ class PlayerController @Inject constructor(
     val sleepRemaining: StateFlow<Long?> = _sleepRemaining.asStateFlow()
     private var sleepJob: Job? = null
     private var fadeJob: Job? = null
+    private val snapshotTick = MutableStateFlow(0)
+    private var restoreStarted = false
+    @Volatile private var restoreDone = false
 
 
     private val _state = MutableStateFlow(PlaybackUiState())
@@ -63,7 +73,8 @@ class PlayerController @Inject constructor(
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             publish(player)
-            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) publishQueue(player)
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) { publishQueue(player); snapshotTick.value++ }
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) snapshotTick.value++ // remember where we paused
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             mediaItem?.mediaId?.toLongOrNull()?.let { id -> scope.launch { runCatching { userData.recordPlay(id) } } }
@@ -83,7 +94,43 @@ class PlayerController @Inject constructor(
         }
     }
 
-    init { connect() }
+    init {
+        connect()
+        scope.launch { snapshotTick.collectLatest { delay(1_000); saveSnapshot() } }
+    }
+
+    private suspend fun saveSnapshot() {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) { if (restoreDone) settings.saveQueue(QueueSnapshot.EMPTY); return }
+        val ids = List(c.mediaItemCount) { c.getMediaItemAt(it).mediaId.toLongOrNull() }
+        if (ids.any { it == null }) return // contains a stream/non-local item: keep the last local snapshot
+        settings.saveQueue(QueueSnapshot(ids.filterNotNull(), c.currentMediaItemIndex, c.currentPosition).normalized())
+    }
+
+    /**
+     * Puts the last local queue back (paused, at the saved position) once the library is loaded.
+     * Files deleted since are dropped; never auto-plays. Honors the "resume last queue" setting.
+     */
+    fun restoreQueueIfNeeded() {
+        if (restoreStarted || library.tracks.value == null) return
+        restoreStarted = true
+        scope.launch {
+            try {
+                if (!settings.resumeQueue.first()) return@launch
+                val snap = settings.loadQueue()
+                if (snap.ids.isEmpty()) return@launch
+                val byId = library.tracks.value.orEmpty().associateBy { it.id }
+                val mapped = snap.ids.map { byId[it] }
+                val present = mapped.filterNotNull()
+                if (present.isEmpty()) return@launch
+                val index = mapped.take(snap.index).count { it != null }.coerceAtMost(present.lastIndex)
+                val position = if (mapped.getOrNull(snap.index) != null) snap.positionMs else 0L
+                withController { c ->
+                    if (c.mediaItemCount == 0) { c.setMediaItems(present.map { it.toMediaItem() }, index, position); c.prepare() }
+                }
+            } finally { restoreDone = true }
+        }
+    }
 
     private fun connect() {
         val token = SessionToken(context, ComponentName(context, RxPlaybackService::class.java))

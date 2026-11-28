@@ -2,6 +2,8 @@ package com.rxplay.app.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rxplay.app.core.util.SettingsStore
+import com.rxplay.app.core.util.SleepDefaults
 import com.rxplay.app.data.UserDataRepository
 import com.rxplay.app.playback.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,11 +17,13 @@ import javax.inject.Inject
 class PlayerViewModel @Inject constructor(
     private val controller: PlayerController,
     private val userData: UserDataRepository,
+    settings: SettingsStore,
 ) : ViewModel() {
     val state = controller.state
     val position = controller.position
     val queue = controller.queue
     val sleepRemaining = controller.sleepRemaining
+    val sleepDefaults: StateFlow<SleepDefaults> = settings.sleepDefaults.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SleepDefaults())
     val favoriteIds: StateFlow<Set<Long>> =
         userData.favoriteIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 

@@ -148,7 +148,8 @@ private fun QueueSheet(vm: PlayerViewModel, onDismiss: () -> Unit) {
 
 @Composable
 private fun SleepDialog(vm: PlayerViewModel, active: Boolean, onDismiss: () -> Unit) {
-    var fade by remember { mutableStateOf(true) }
+    val defaults by vm.sleepDefaults.collectAsStateWithLifecycle()
+    var fade by remember(defaults.fadeOut) { mutableStateOf(defaults.fadeOut) }
     var custom by remember { mutableStateOf("") }
     val customMinutes = custom.toIntOrNull()?.takeIf { it in 1..720 }
     AlertDialog(
@@ -157,7 +158,9 @@ private fun SleepDialog(vm: PlayerViewModel, active: Boolean, onDismiss: () -> U
         text = {
             Column {
                 listOf(5, 10, 15, 30, 60).forEach { m ->
-                    TextButton(onClick = { vm.startSleepTimer(m, fade); onDismiss() }) { Text("$m minutes") }
+                    TextButton(onClick = { vm.startSleepTimer(m, fade); onDismiss() }) {
+                        Text(if (m == defaults.minutes) "$m minutes  ★ default" else "$m minutes")
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(

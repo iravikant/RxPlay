@@ -7,14 +7,19 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.common.Player
 import com.rxplay.app.app.MainActivity
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * The single authoritative player. UI talks to it only through MediaController (see PlayerController).
  * Media3 builds the system notification, lock-screen controls and Bluetooth handling from the session.
  */
+@AndroidEntryPoint
 class RxPlaybackService : MediaSessionService() {
 
+    @Inject lateinit var equalizer: EqualizerManager
     private var session: MediaSession? = null
 
     override fun onCreate() {
@@ -30,6 +35,12 @@ class RxPlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // pause on headphone unplug
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+
+        // Audio effects follow the player's audio session (it can change, e.g. when the output route changes).
+        equalizer.attach(player.audioSessionId)
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { equalizer.attach(audioSessionId) }
+        })
 
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -47,6 +58,7 @@ class RxPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        equalizer.release()
         session?.run { player.release(); release() }
         session = null
         super.onDestroy()

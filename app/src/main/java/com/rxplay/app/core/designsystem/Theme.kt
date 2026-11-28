@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
@@ -41,9 +43,14 @@ private val DarkScheme = darkColorScheme(
     outline = MediumGrey,
 )
 
+/** The app's effective dark mode (respects the in-app theme override, unlike isSystemInDarkTheme()). */
+val LocalRxDark = staticCompositionLocalOf { false }
+
 @Composable
 fun RxPlayTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, content = content)
+    CompositionLocalProvider(LocalRxDark provides darkTheme) {
+        MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, content = content)
+    }
 }
 
 object RxGradients {

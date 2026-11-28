@@ -84,7 +84,7 @@ class LibraryViewModel @Inject constructor(
 
     fun refresh() {
         if (isRefreshing.value) return
-        viewModelScope.launch { isRefreshing.value = true; repository.refresh(); isRefreshing.value = false }
+        viewModelScope.launch { isRefreshing.value = true; repository.refresh(); isRefreshing.value = false; player.restoreQueueIfNeeded() }
     }
 
     fun play(tracks: List<Track>, index: Int) = player.playTracks(tracks, index)

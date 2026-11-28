@@ -92,6 +92,9 @@ class ScheduleManager @Inject constructor(
 
     fun armStop(id: Long, atMs: Long) = setAlarm(pending(id, ScheduleActions.STOP, atMs, true)!!, atMs)
 
+    /** True if Android currently holds a registered start alarm for this schedule. */
+    fun isArmed(id: Long): Boolean = pending(id, ScheduleActions.FIRE, 0, create = false) != null
+
     fun cancel(id: Long) {
         for (action in listOf(ScheduleActions.FIRE, ScheduleActions.STOP)) {
             pending(id, action, 0, create = false)?.let { alarm.cancel(it); it.cancel() }

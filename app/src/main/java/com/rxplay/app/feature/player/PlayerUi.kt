@@ -15,7 +15,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.rxplay.app.core.designsystem.LocalRxDark
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -146,7 +146,7 @@ private fun PlayPauseIcon(isPlaying: Boolean, buffering: Boolean) {
 @Composable
 fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
-    val dark = isSystemInDarkTheme()
+    val dark = LocalRxDark.current
     val artScale = animateFloatAsState(if (s.isPlaying) 1f else 0.92f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "art-scale")
 
     // Swipe down anywhere to minimize into the mini player. Drag state is a plain float read only in

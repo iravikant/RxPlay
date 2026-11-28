@@ -245,3 +245,21 @@ Keep the playback service as the single authority for local/authorized audio, av
 ---
 
 **RxPlay** — *Your music, your schedule, your listening experience.*
+
+
+## Phase 5 — Settings, equalizer, diagnostics, tests (not compiled yet)
+- **Settings tab** (5th tab): theme (System/Light/Dark, applied app-wide incl. system-bar icons), resume last queue,
+  default sleep timer (highlighted in the player) + fade-out, library refresh, music-access status, notification status,
+  Quick Settings tile guidance/“Add tile”, schedule diagnostics, equalizer, About.
+- **Resume last queue**: local tracks only, restored paused at the saved position after the library loads; files deleted
+  since are dropped; streams are never restored. Stored in DataStore (`QueueSnapshot`).
+- **Equalizer**: platform `Equalizer`/`BassBoost`/`Virtualizer` attached by `RxPlaybackService` to the ExoPlayer audio session
+  (re-attached when the session id changes). Presets from the device, per-band sliders, bass boost, surround; settings persist.
+  Unsupported devices/outputs show an explanatory “unavailable” state instead of failing.
+- **Schedule diagnostics**: exact-alarm access, registered-vs-active alarms (with “Re-register now”), music access,
+  notifications, battery optimization, OEM background-limit hint, recent missed/failed schedules. Rules live in
+  `ScheduleDiagnostics` (pure, unit-tested); the screen refreshes when you return from system settings.
+- **Tests**: unit — `EqMathTest`, `AppModelsTest`, `ScheduleDiagnosticsTest` (+ existing). Instrumented (device/emulator) —
+  `DatabaseInstrumentedTest` (schedule persistence/edit/delete/log pruning, playlist order/reorder/delete).
+  Run: `./gradlew :app:testDebugUnitTest` and `./gradlew :app:connectedDebugAndroidTest`.
+- Still manual/device-only: notification & Quick Settings commands, reboot restoration, process recreation, OEM behavior.

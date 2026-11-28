@@ -9,7 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.rxplay.app.core.designsystem.LocalRxDark
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,12 +42,13 @@ import com.rxplay.app.feature.home.HomeScreen
 import com.rxplay.app.feature.library.LibraryScreen
 import com.rxplay.app.feature.online.OnlineScreen
 import com.rxplay.app.feature.scheduler.ScheduleScreen
+import com.rxplay.app.feature.settings.SettingsScreen
 import com.rxplay.app.feature.player.FullPlayerScreen
 import com.rxplay.app.feature.player.MiniPlayer
 import com.rxplay.app.feature.player.PlayerViewModel
 
 private data class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-private val tabs = listOf(Tab("Home", Icons.Rounded.Home), Tab("Library", Icons.Rounded.LibraryMusic), Tab("Schedule", Icons.Rounded.Alarm), Tab("Online", Icons.Rounded.Public))
+private val tabs = listOf(Tab("Home", Icons.Rounded.Home), Tab("Library", Icons.Rounded.LibraryMusic), Tab("Schedule", Icons.Rounded.Alarm), Tab("Online", Icons.Rounded.Public), Tab("Settings", Icons.Rounded.Settings))
 
 @Composable
 fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkViewModel = hiltViewModel()) {
@@ -56,7 +58,7 @@ fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkView
     val sharedLink by linkVm.pending.collectAsStateWithLifecycle()
     LaunchedEffect(sharedLink) { if (sharedLink != null) tab = 3 }
 
-    Box(Modifier.fillMaxSize().background(RxGradients.backdrop(isSystemInDarkTheme()))) {
+    Box(Modifier.fillMaxSize().background(RxGradients.backdrop(LocalRxDark.current))) {
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {
@@ -80,7 +82,8 @@ fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkView
                 0 -> HomeScreen(padding)
                 1 -> LibraryScreen(padding)
                 2 -> ScheduleScreen(padding)
-                else -> OnlineScreen(padding)
+                3 -> OnlineScreen(padding)
+                else -> SettingsScreen(padding)
             }
         }
 

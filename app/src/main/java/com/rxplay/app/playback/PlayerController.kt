@@ -1,0 +1,248 @@
+package com.rxplay.app.playback
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.rxplay.app.domain.Track
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.rxplay.app.core.util.fadeVolume
+import com.rxplay.app.data.local.ScheduleEntity
+import com.rxplay.app.scheduler.ScheduleRuntime
+import com.rxplay.app.data.UserDataRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Thin, process-wide wrapper around ONE MediaController. All screens observe [state];
+ * the service-owned ExoPlayer remains the single source of truth.
+ * Commands issued before the controller connects are queued and replayed in order.
+ */
+@Singleton
+class PlayerController @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val userData: UserDataRepository,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val _queue = MutableStateFlow(QueueState())
+    val queue: StateFlow<QueueState> = _queue.asStateFlow()
+    private val _sleepRemaining = MutableStateFlow<Long?>(null)
+    val sleepRemaining: StateFlow<Long?> = _sleepRemaining.asStateFlow()
+    private var sleepJob: Job? = null
+    private var fadeJob: Job? = null
+
+
+    private val _state = MutableStateFlow(PlaybackUiState())
+    val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+
+    private var controller: MediaController? = null
+    private val pending = ArrayDeque<(MediaController) -> Unit>()
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            publish(player)
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) publishQueue(player)
+        }
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            mediaItem?.mediaId?.toLongOrNull()?.let { id -> scope.launch { runCatching { userData.recordPlay(id) } } }
+        }
+        override fun onPlayerError(error: PlaybackException) {
+            _state.value = _state.value.copy(error = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                    "Network problem — check your connection and try again."
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The server refused this stream."
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND, PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "This file is no longer available."
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+                    "This audio format isn't supported on this device."
+                else -> "This file can't be played (${error.errorCodeName})."
+            })
+            controller?.let { c -> if (c.hasNextMediaItem()) { c.seekToNextMediaItem(); c.prepare() } }
+        }
+    }
+
+    init { connect() }
+
+    private fun connect() {
+        val token = SessionToken(context, ComponentName(context, RxPlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        future.addListener({
+            val c = try { future.get() } catch (e: Exception) { Log.e(TAG, "MediaController connect failed", e); return@addListener }
+            controller = c
+            c.addListener(listener)
+            publish(c); publishQueue(c)
+            while (pending.isNotEmpty()) pending.removeFirst()(c)
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun withController(block: (MediaController) -> Unit) {
+        controller?.let(block) ?: pending.addLast(block)
+    }
+
+    private fun publishQueue(p: Player) {
+        _queue.value = QueueState(
+            items = List(p.mediaItemCount) { i ->
+                val m = p.getMediaItemAt(i)
+                QueueItem(m.mediaId, m.mediaMetadata.title?.toString().orEmpty(), m.mediaMetadata.artist?.toString().orEmpty(), m.mediaMetadata.artworkUri)
+            },
+            currentIndex = p.currentMediaItemIndex,
+        )
+    }
+
+    private fun publish(p: Player) {
+        val md = p.mediaMetadata
+        _state.value = _state.value.copy(
+            connected = true,
+            hasMedia = p.mediaItemCount > 0,
+            mediaId = p.currentMediaItem?.mediaId,
+            title = md.title?.toString().orEmpty(),
+            artist = md.artist?.toString().orEmpty(),
+            artworkUri = md.artworkUri,
+            isPlaying = p.isPlaying,
+            isBuffering = p.playbackState == Player.STATE_BUFFERING,
+            durationMs = p.duration.coerceAtLeast(0L),
+            shuffle = p.shuffleModeEnabled,
+            repeatMode = p.repeatMode,
+            speed = p.playbackParameters.speed,
+            error = if (p.playerError == null) null else _state.value.error,
+        )
+    }
+
+    /** Position ticks only while playing, in its own flow so the rest of the UI doesn't recompose. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val position: Flow<Long> = state.map { it.isPlaying }.distinctUntilChanged().flatMapLatest { playing ->
+        flow {
+            emit(controller?.currentPosition ?: 0L)
+            while (playing) { delay(500); emit(controller?.currentPosition ?: 0L) }
+        }
+    }
+
+    // ---- commands ----
+    fun playTracks(tracks: List<Track>, startIndex: Int) = withController { c ->
+        if (ScheduleRuntime.active.getAndSet(-1L) != -1L) { c.repeatMode = Player.REPEAT_MODE_OFF; c.shuffleModeEnabled = false }
+        fadeJob?.cancel(); if (_sleepRemaining.value == null) c.volume = 1f
+        c.setMediaItems(tracks.map { it.toMediaItem() }, startIndex.coerceIn(0, tracks.lastIndex), 0L)
+        c.prepare(); c.play()
+    }
+
+    fun togglePlayPause() = withController { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_ENDED) it.seekTo(0); it.play() } }
+    fun next() = withController { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+    fun previous() = withController { it.seekToPrevious() }
+    fun seekTo(ms: Long) = withController { it.seekTo(ms) }
+    fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    fun cycleRepeat() = withController {
+        it.repeatMode = when (it.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+    fun setSpeed(speed: Float) = withController { it.setPlaybackSpeed(speed) }
+    // ---- scheduled playback ----
+    /** Replaces the current session with the scheduled track; fades in from startVolume if requested. */
+    fun playScheduled(tracks: List<Track>, s: ScheduleEntity) {
+        cancelSleepTimer(); fadeJob?.cancel()
+        ScheduleRuntime.active.set(s.id)
+        val startVol = if (s.fadeInSec > 0) s.startVolume.coerceIn(0f, 1f) else 1f
+        withController { c ->
+            c.volume = startVol
+            c.repeatMode = if (!s.repeatTrack) Player.REPEAT_MODE_OFF else if (tracks.size == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+            c.shuffleModeEnabled = s.shufflePlaylist // set before items so the first track follows shuffle order
+            c.setMediaItems(tracks.map { it.toMediaItem() }); c.prepare(); c.play()
+        }
+        if (s.fadeInSec > 0) fadeJob = scope.launch {
+            val total = s.fadeInSec * 1000L
+            var t = 0L
+            while (t < total) { delay(250); t += 250; controller?.volume = startVol + (1f - startVol) * (t.toFloat() / total).coerceAtMost(1f) }
+            controller?.volume = 1f
+        }
+    }
+
+    fun stopScheduled(id: Long) {
+        if (!ScheduleRuntime.active.compareAndSet(id, -1L)) return
+        fadeJob?.cancel()
+        withController { it.pause(); it.volume = 1f; it.repeatMode = Player.REPEAT_MODE_OFF; it.shuffleModeEnabled = false }
+    }
+
+    /** Plays a single arbitrary URI (picked document or direct HTTPS stream). mediaId must not be a numeric library id. */
+    fun playUri(uri: Uri, mediaId: String, title: String, artist: String) = withController { c ->
+        if (ScheduleRuntime.active.getAndSet(-1L) != -1L) { c.repeatMode = Player.REPEAT_MODE_OFF; c.shuffleModeEnabled = false }
+        fadeJob?.cancel(); if (_sleepRemaining.value == null) c.volume = 1f
+        c.setMediaItem(
+            MediaItem.Builder().setMediaId(mediaId).setUri(uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).setIsPlayable(true).build()).build()
+        )
+        c.prepare(); c.play()
+    }
+
+    fun retry() = withController { it.prepare(); it.play() }
+    fun pause() = withController { it.pause() }
+
+    fun addToQueue(track: Track) = withController { c ->
+        c.addMediaItem(track.toMediaItem())
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+    }
+
+    // ---- queue ----
+    fun playQueueIndex(i: Int) = withController { if (i in 0 until it.mediaItemCount) { it.seekTo(i, 0L); it.play() } }
+    fun removeQueueItem(i: Int) = withController { if (i in 0 until it.mediaItemCount) it.removeMediaItem(i) }
+    fun moveQueueItem(from: Int, to: Int) = withController {
+        if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to)
+    }
+    fun clearQueue() = withController { it.stop(); it.clearMediaItems() }
+
+    // ---- sleep timer (pause + optional 10s fade-out) ----
+    fun startSleepTimer(minutes: Int, fade: Boolean) {
+        if (minutes <= 0) return
+        cancelSleepTimer()
+        sleepJob = scope.launch {
+            var left = minutes * 60_000L
+            while (left > 0) {
+                _sleepRemaining.value = left
+                if (fade) controller?.volume = fadeVolume(left)
+                delay(1_000); left -= 1_000
+            }
+            controller?.pause(); controller?.volume = 1f
+            _sleepRemaining.value = null
+        }
+    }
+    fun cancelSleepTimer() {
+        sleepJob?.cancel(); sleepJob = null
+        controller?.volume = 1f
+        _sleepRemaining.value = null
+    }
+
+    fun clearError() { _state.value = _state.value.copy(error = null) }
+
+    private fun Track.toMediaItem(): MediaItem = MediaItem.Builder()
+        .setMediaId(id.toString())
+        .setUri(uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
+                .setArtworkUri(artworkUri).setIsPlayable(true).build()
+        ).build()
+
+    private companion object { const val TAG = "PlayerController" }
+}

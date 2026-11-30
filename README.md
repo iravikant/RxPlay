@@ -23,9 +23,10 @@
 
 | Home | Library | Now Playing | Queue |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.png" width="200" alt="Home screen"/> | <img src="docs/screenshots/library.png" width="200" alt="Library screen"/> | <img src="docs/screenshots/player.png" width="200" alt="Now playing screen"/> | <img src="docs/screenshots/queue.png" width="200" alt="Queue sheet"/> |
+| <img width="200"  alt="home" src="https://github.com/user-attachments/assets/f0a288a9-6816-4097-8075-11673c780020" /> | <img width="200" alt="library" src="https://github.com/user-attachments/assets/a365481e-ce1d-4c2a-a4b5-a20670055c96" /> | <img width="200"  alt="player" src="https://github.com/user-attachments/assets/4933a6a2-7819-4d81-aecc-4e66983fda5a" /> | <img width="200" alt="queue" src="https://github.com/user-attachments/assets/1e543359-2762-456c-831d-9eef64ccec30" /> |
 
----
+
+
 
 ## Table of contents
 

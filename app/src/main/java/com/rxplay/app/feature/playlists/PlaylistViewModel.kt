@@ -34,6 +34,7 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun create(name: String, thenAdd: Long? = null) { viewModelScope.launch { val id = repo.create(name); thenAdd?.let { repo.add(id, listOf(it)) } } }
+    fun createWith(name: String, trackIds: List<Long>) { viewModelScope.launch { val id = repo.create(name); if (trackIds.isNotEmpty()) repo.add(id, trackIds) } }
     fun rename(id: Long, name: String) { viewModelScope.launch { repo.rename(id, name) } }
     fun delete(id: Long) { viewModelScope.launch { repo.delete(id) } }
     fun addTrack(playlistId: Long, trackId: Long) { viewModelScope.launch { repo.add(playlistId, listOf(trackId)) } }

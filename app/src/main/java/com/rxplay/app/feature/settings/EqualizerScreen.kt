@@ -1,6 +1,17 @@
 package com.rxplay.app.feature.settings
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -59,23 +70,10 @@ fun EqualizerScreen(padding: PaddingValues, onBack: () -> Unit, vm: EqualizerVie
 
         SectionCard("Bands") {
             val levels = EqMath.normalizeLevels(s.bandLevelsMb, c.bandCount, c.minLevelMb, c.maxLevelMb)
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                c.centerFreqsHz.forEachIndexed { i, hz ->
-                    val level = levels.getOrElse(i) { 0 }
-                    val label = EqMath.formatFrequency(hz)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.labelLarge)
-                        Slider(
-                            value = level.toFloat(),
-                            onValueChange = { vm.setBand(i, it.roundToInt()) },
-                            valueRange = c.minLevelMb.toFloat()..c.maxLevelMb.toFloat(),
-                            enabled = s.enabled,
-                            modifier = Modifier.weight(1f).semantics { contentDescription = "$label band, ${EqMath.formatGain(level)}" },
-                        )
-                        Text(EqMath.formatGain(level), Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            EqBandsPanel(
+                levels = levels, freqsHz = c.centerFreqsHz, minMb = c.minLevelMb, maxMb = c.maxLevelMb, enabled = s.enabled,
+                onBand = { i, mb -> vm.setBand(i, mb) }, modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 14.dp, bottom = 12.dp),
+            )
         }
 
         if (c.bassBoostSupported || c.virtualizerSupported) {

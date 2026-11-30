@@ -268,6 +268,21 @@ class PlayerController @Inject constructor(
         if (c.playbackState == Player.STATE_IDLE) c.prepare()
     }
 
+    /** Appends many tracks (multi-select); starts preparing if nothing was loaded. */
+    fun addAllToQueue(tracks: List<Track>) = withController { c ->
+        if (tracks.isEmpty()) return@withController
+        c.addMediaItems(tracks.map { it.toMediaItem() })
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+    }
+
+    /** Inserts right after the current item so it plays next; behaves like "add" when the queue is empty. */
+    fun playNext(tracks: List<Track>) = withController { c ->
+        if (tracks.isEmpty()) return@withController
+        val items = tracks.map { it.toMediaItem() }
+        if (c.mediaItemCount == 0) { c.setMediaItems(items); c.prepare() }
+        else c.addMediaItems((c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount), items)
+    }
+
     // ---- queue ----
     fun playQueueIndex(i: Int) = withController { if (i in 0 until it.mediaItemCount) { it.seekTo(i, 0L); it.play() } }
     fun removeQueueItem(i: Int) = withController { if (i in 0 until it.mediaItemCount) it.removeMediaItem(i) }

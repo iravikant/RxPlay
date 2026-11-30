@@ -3,7 +3,11 @@ package com.rxplay.app.feature.settings
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import com.rxplay.app.core.designsystem.rxPopIn
+import com.rxplay.app.core.designsystem.rxStaggerIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,7 +52,7 @@ fun DiagnosticsScreen(padding: PaddingValues, onBack: () -> Unit, vm: Diagnostic
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
             state.items.forEachIndexed { i, item ->
-                DiagRow(item) { action -> handle(context, vm, action) }
+                DiagRow(item, Modifier.rxStaggerIn(i + 1)) { action -> handle(context, vm, action) }
                 if (i < state.items.lastIndex) RowDivider()
             }
         }
@@ -68,9 +72,10 @@ private fun SummaryCard(state: DiagState) {
         DiagLevel.Warning -> Triple(Icons.Rounded.Warning, MaterialTheme.colorScheme.secondary, "Needs attention")
         else -> Triple(Icons.Rounded.CheckCircle, MaterialTheme.colorScheme.secondary, "Schedules look healthy")
     }
-    Surface(shape = RoundedCornerShape(28.dp), color = tint.copy(alpha = 0.16f)) {
+    val surfaceTint by animateColorAsState(tint.copy(alpha = 0.16f), tween(300), label = "summary-bg")
+    Surface(Modifier.rxStaggerIn(rememberSectionIndex() + 1), shape = RoundedCornerShape(28.dp), color = surfaceTint) {
         Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(40.dp), tint = tint)
+            Icon(icon, null, Modifier.rxPopIn(0).size(40.dp), tint = tint)
             Column(Modifier.padding(start = 16.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 val next = state.nextTriggerMs
@@ -88,9 +93,9 @@ private fun SummaryCard(state: DiagState) {
 }
 
 @Composable
-private fun DiagRow(item: DiagItem, onAction: (DiagAction) -> Unit) {
+private fun DiagRow(item: DiagItem, modifier: Modifier = Modifier, onAction: (DiagAction) -> Unit) {
     val (icon, tint) = levelStyle(item.level)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.18f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(22.dp), tint = tint)
         }

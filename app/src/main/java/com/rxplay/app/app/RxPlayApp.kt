@@ -1,7 +1,13 @@
 package com.rxplay.app.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,15 +38,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import com.rxplay.app.core.designsystem.RxMotion
+import com.rxplay.app.core.designsystem.rememberRxReduceMotion
+import com.rxplay.app.core.designsystem.rxTabTransition
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rxplay.app.core.designsystem.RxGradients
 import com.rxplay.app.feature.home.HomeScreen
+import com.rxplay.app.feature.library.LibraryRequest
 import com.rxplay.app.feature.library.LibraryScreen
 import com.rxplay.app.feature.online.OnlineScreen
 import com.rxplay.app.feature.scheduler.ScheduleScreen
@@ -56,8 +68,10 @@ private val tabs = listOf(Tab("Home", Icons.Rounded.Home), Tab("Library", Icons.
 fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkViewModel = hiltViewModel()) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var libraryRequest by remember { mutableStateOf<LibraryRequest?>(null) }
     val ps by playerVm.state.collectAsStateWithLifecycle()
     val sharedLink by linkVm.pending.collectAsStateWithLifecycle()
+    val reduceMotion = rememberRxReduceMotion()
     LaunchedEffect(sharedLink) { if (sharedLink != null) tab = 3 }
 
     // Back: close the full player (back to the mini player) and return to Home.
@@ -67,12 +81,21 @@ fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkView
         tab = 0
     }
 
-    Box(Modifier.fillMaxSize().background(RxGradients.backdrop(LocalRxDark.current))) {
+    Box(Modifier.fillMaxSize()) {
+        Crossfade(LocalRxDark.current, animationSpec = tween(380), label = "backdrop") { dark ->
+            Box(Modifier.fillMaxSize().background(RxGradients.backdrop(dark)))
+        }
         Scaffold(
             containerColor = Color.Transparent,
+            // A transparent container gives no content colour, so text without an explicit colour fell back to black.
+            contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
                 Column {
-                    AnimatedVisibility(ps.hasMedia, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    AnimatedVisibility(
+                        ps.hasMedia,
+                        enter = fadeIn(tween(RxMotion.Medium)) + expandVertically(tween(RxMotion.Long, easing = RxMotion.Emphasized)),
+                        exit = fadeOut(tween(RxMotion.Short)) + shrinkVertically(tween(RxMotion.Medium, easing = RxMotion.EmphasizedAccelerate)),
+                    ) {
                         MiniPlayer(playerVm, onExpand = { expanded = true })
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
@@ -80,7 +103,11 @@ fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkView
                         tabs.forEachIndexed { i, t ->
                             NavigationBarItem(
                                 selected = tab == i, onClick = { tab = i },
-                                icon = { Icon(t.icon, t.label) },
+                                icon = {
+                                    // Selected destination pops slightly (spring), so the bar feels alive.
+                                    val pop by animateFloatAsState(if (tab == i) 1.14f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "nav-pop")
+                                    Icon(t.icon, t.label, Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
+                                },
                                 label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                 alwaysShowLabel = true,
                                 colors = NavigationBarItemDefaults.colors(
@@ -96,19 +123,25 @@ fun RxPlayApp(playerVm: PlayerViewModel = hiltViewModel(), linkVm: ShareLinkView
                 }
             },
         ) { padding ->
-            when (tab) {
-                0 -> HomeScreen(padding)
-                1 -> LibraryScreen(padding)
-                2 -> ScheduleScreen(padding)
-                3 -> OnlineScreen(padding)
-                else -> SettingsScreen(padding)
+            // Shared-axis transition: the page slides/fades in the direction of travel.
+            AnimatedContent(
+                targetState = tab, label = "tabs",
+                transitionSpec = { rxTabTransition(forward = targetState > initialState, reduce = reduceMotion) },
+            ) { page ->
+                when (page) {
+                    0 -> HomeScreen(padding, onOpenLibrary = { libraryRequest = it; tab = 1 }, onOpenSchedule = { tab = 2 })
+                    1 -> LibraryScreen(padding, request = libraryRequest, onRequestHandled = { libraryRequest = null })
+                    2 -> ScheduleScreen(padding)
+                    3 -> OnlineScreen(padding)
+                    else -> SettingsScreen(padding)
+                }
             }
         }
 
         AnimatedVisibility(
             visible = expanded && ps.hasMedia,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter = slideInVertically(tween(RxMotion.Long, easing = RxMotion.Emphasized)) { it } + fadeIn(tween(RxMotion.Medium)),
+            exit = slideOutVertically(tween(RxMotion.Medium, easing = RxMotion.EmphasizedAccelerate)) { it } + fadeOut(tween(RxMotion.Medium)),
         ) {
             FullPlayerScreen(playerVm, onCollapse = { expanded = false })
         }

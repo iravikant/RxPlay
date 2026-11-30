@@ -10,9 +10,15 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -20,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -29,33 +37,48 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rxplay.app.BuildConfig
 import com.rxplay.app.R
+import com.rxplay.app.core.designsystem.RxMotion
+import com.rxplay.app.core.designsystem.RxSegmented
+import com.rxplay.app.core.designsystem.rememberRxReduceMotion
+import com.rxplay.app.core.designsystem.rxDrillTransition
+import com.rxplay.app.core.designsystem.rxStaggerIn
 import com.rxplay.app.core.permissions.AudioPermission
 import com.rxplay.app.core.util.SleepDefaults
-import com.rxplay.app.core.util.ThemeMode
 import com.rxplay.app.playback.RxQuickSettingsTile
+import com.rxplay.app.scheduler.DiagLevel
 
 private enum class Page { Main, Equalizer, Diagnostics }
 
 @Composable
 fun SettingsScreen(padding: PaddingValues) {
     var page by rememberSaveable { mutableStateOf(Page.Main) }
+    val reduceMotion = rememberRxReduceMotion()
     BackHandler(enabled = page != Page.Main) { page = Page.Main }
-    when (page) {
-        Page.Main -> SettingsMain(padding, openEqualizer = { page = Page.Equalizer }, openDiagnostics = { page = Page.Diagnostics })
-        Page.Equalizer -> EqualizerScreen(padding, onBack = { page = Page.Main })
-        Page.Diagnostics -> DiagnosticsScreen(padding, onBack = { page = Page.Main })
+    // Drilling into Equalizer / Diagnostics slides in; going back slides out.
+    AnimatedContent(
+        targetState = page, label = "settings-pages",
+        transitionSpec = { rxDrillTransition(forward = targetState != Page.Main, reduce = reduceMotion) },
+    ) { p ->
+        when (p) {
+            Page.Main -> SettingsMain(padding, openEqualizer = { page = Page.Equalizer }, openDiagnostics = { page = Page.Diagnostics })
+            Page.Equalizer -> EqualizerScreen(padding, onBack = { page = Page.Main })
+            Page.Diagnostics -> DiagnosticsScreen(padding, onBack = { page = Page.Main })
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsMain(padding: PaddingValues, openEqualizer: () -> Unit, openDiagnostics: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+private fun SettingsMain(
+    padding: PaddingValues, openEqualizer: () -> Unit, openDiagnostics: () -> Unit,
+    vm: SettingsViewModel = hiltViewModel(), diagVm: DiagnosticsViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     val resume by vm.resumeQueue.collectAsStateWithLifecycle()
     val sleep by vm.sleepDefaults.collectAsStateWithLifecycle()
     val trackCount by vm.trackCount.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val diag by diagVm.state.collectAsStateWithLifecycle()
 
     // Permission states can change while we are in system settings, so re-read on resume.
     var audioGranted by remember { mutableStateOf(AudioPermission.isGranted(context)) }
@@ -63,42 +86,43 @@ private fun SettingsMain(padding: PaddingValues, openEqualizer: () -> Unit, open
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         audioGranted = AudioPermission.isGranted(context)
         notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        diagVm.refresh()
     }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     SettingsPage("Settings", padding) {
+        SettingsHero(
+            title = "RxPlay", subtitle = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            stats = listOf(
+                HeroStat("Music", if (audioGranted) "Allowed" else "Off", audioGranted),
+                HeroStat("Alerts", if (notificationsOn) "On" else "Off", notificationsOn),
+                HeroStat("Library", trackCount?.let { "$it songs" } ?: "—", trackCount != null),
+            ),
+            modifier = Modifier.rxStaggerIn(rememberSectionIndex() + 1),
+        )
+
         SectionCard("Appearance") {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Rounded.Palette)
-                    Text("Theme", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeMode.entries.forEach { m ->
-                        FilterChip(selected = theme == m, onClick = { vm.setTheme(m) }, label = { Text(m.label) })
-                    }
-                }
-            }
+            ThemeSelector(selected = theme, onSelect = vm::setTheme)
         }
 
         SectionCard("Playback") {
             SwitchRow(Icons.Rounded.History, "Resume last queue", "Restore your songs and position (paused) when RxPlay opens.", resume, vm::setResumeQueue)
             RowDivider()
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Rounded.Bedtime)
+                    IconBadge(Icons.Rounded.Bedtime, accent = true)
                     Column(Modifier.padding(start = 14.dp)) {
                         Text("Default sleep timer", style = MaterialTheme.typography.bodyLarge)
                         Text("Highlighted in the player's sleep timer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SleepDefaults.OPTIONS.forEach { m ->
-                        FilterChip(selected = sleep.minutes == m, onClick = { vm.setSleepMinutes(m) }, label = { Text("$m min") })
-                    }
-                }
+                RxSegmented(
+                    options = SleepDefaults.OPTIONS.map { "$it min" },
+                    selectedIndex = SleepDefaults.OPTIONS.indexOf(sleep.minutes),
+                    onSelect = { vm.setSleepMinutes(SleepDefaults.OPTIONS[it]) },
+                )
             }
             RowDivider()
             SwitchRow(Icons.Rounded.VolumeDown, "Fade out at the end", "Lower the volume gently before the timer stops playback.", sleep.fadeOut, vm::setSleepFade)
@@ -110,9 +134,15 @@ private fun SettingsMain(padding: PaddingValues, openEqualizer: () -> Unit, open
             SettingRow(
                 Icons.Rounded.Refresh, "Refresh music library",
                 when { refreshing -> "Scanning…"; trackCount != null -> "$trackCount songs found"; else -> "Not loaded yet" },
-                onClick = if (audioGranted && !refreshing) vm::refreshLibrary else null, showChevron = false,
+                onClick = if (audioGranted && !refreshing) vm::refreshLibrary else null, showChevron = false, iconAccent = refreshing,
             ) {
-                if (refreshing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                AnimatedContent(refreshing, transitionSpec = { fadeIn(tween(RxMotion.Medium)) togetherWith fadeOut(tween(RxMotion.Short)) }, label = "refresh-trailing") { busy ->
+                    if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = MaterialTheme.colorScheme.secondary)
+                    else Text("Rescan", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            AnimatedVisibility(refreshing) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape), color = MaterialTheme.colorScheme.secondary)
             }
             RowDivider()
             SettingRow(
@@ -142,13 +172,32 @@ private fun SettingsMain(padding: PaddingValues, openEqualizer: () -> Unit, open
         }
 
         SectionCard("Schedules") {
-            SettingRow(Icons.Rounded.HealthAndSafety, "Schedule diagnostics", "Check exact alarms, battery limits and recent missed schedules.", onClick = openDiagnostics)
+            val (diagText, diagTone) = when (diag.overall) {
+                DiagLevel.Ok -> "Healthy" to PillTone.Good
+                DiagLevel.Info -> "OK" to PillTone.Neutral
+                DiagLevel.Warning -> "Check" to PillTone.Warn
+                DiagLevel.Error -> "Fix now" to PillTone.Bad
+            }
+            val pill: (@Composable () -> Unit)? = if (diag.loaded) ({ StatusPill(diagText, diagTone) }) else null
+            SettingRow(
+                Icons.Rounded.HealthAndSafety, "Schedule diagnostics", "Check exact alarms, battery limits and recent missed schedules.",
+                onClick = openDiagnostics, trailing = pill,
+            )
         }
 
         SectionCard("About") {
-            SettingRow(Icons.Rounded.Info, "RxPlay", "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            RowDivider()
-            SettingRow(Icons.Rounded.PhoneAndroid, "This device", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            val turn by animateFloatAsState(if (expanded) 180f else 0f, tween(RxMotion.Medium), label = "chevron-turn")
+            SettingRow(
+                Icons.Rounded.Info, "RxPlay", "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                onClick = { expanded = !expanded }, showChevron = false, iconAccent = expanded,
+            ) { Icon(Icons.Rounded.ExpandMore, if (expanded) "Hide device details" else "Show device details", Modifier.graphicsLayer { rotationZ = turn }, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            AnimatedVisibility(expanded) {
+                Column {
+                    RowDivider()
+                    SettingRow(Icons.Rounded.PhoneAndroid, "This device", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                }
+            }
             RowDivider()
             SettingRow(Icons.Rounded.SmartDisplay, "YouTube", "Videos play in YouTube's official embedded player and only while visible. For background audio use the YouTube app.")
         }

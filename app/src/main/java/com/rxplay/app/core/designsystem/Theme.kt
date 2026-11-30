@@ -2,6 +2,9 @@ package com.rxplay.app.core.designsystem
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -98,9 +101,27 @@ val LocalRxDark = staticCompositionLocalOf { false }
 
 @Composable
 fun RxPlayTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    // Colours animate to the new scheme, so switching theme fades instead of flashing.
+    val scheme = (if (darkTheme) DarkScheme else LightScheme).animated()
     CompositionLocalProvider(LocalRxDark provides darkTheme) {
-        MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, typography = RxTypography, shapes = RxShapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = RxTypography, shapes = RxShapes, content = content)
     }
+}
+
+@Composable
+private fun ColorScheme.animated(): ColorScheme {
+    val spec = tween<Color>(durationMillis = 380)
+    @Composable fun a(c: Color): Color = animateColorAsState(c, spec, label = "scheme").value
+    return copy(
+        primary = a(primary), onPrimary = a(onPrimary), primaryContainer = a(primaryContainer), onPrimaryContainer = a(onPrimaryContainer),
+        secondary = a(secondary), onSecondary = a(onSecondary), secondaryContainer = a(secondaryContainer), onSecondaryContainer = a(onSecondaryContainer),
+        tertiary = a(tertiary), onTertiary = a(onTertiary), tertiaryContainer = a(tertiaryContainer), onTertiaryContainer = a(onTertiaryContainer),
+        background = a(background), onBackground = a(onBackground), surface = a(surface), onSurface = a(onSurface),
+        surfaceVariant = a(surfaceVariant), onSurfaceVariant = a(onSurfaceVariant),
+        surfaceContainerLowest = a(surfaceContainerLowest), surfaceContainerLow = a(surfaceContainerLow), surfaceContainer = a(surfaceContainer),
+        surfaceContainerHigh = a(surfaceContainerHigh), surfaceContainerHighest = a(surfaceContainerHighest),
+        outline = a(outline), outlineVariant = a(outlineVariant),
+    )
 }
 
 object RxGradients {

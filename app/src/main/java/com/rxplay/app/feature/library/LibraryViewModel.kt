@@ -35,7 +35,7 @@ sealed interface LibraryUiState {
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val repository: LibraryRepository,
-    userData: UserDataRepository,
+    private val userData: UserDataRepository,
     private val player: PlayerController,
 ) : ViewModel() {
 
@@ -78,7 +78,29 @@ class LibraryViewModel @Inject constructor(
         BrowseKind.entries.associateWith { tracks.groupFor(it) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    val favoriteIds: StateFlow<Set<Long>> = userData.favoriteIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Newest favorites first (by date added to the device). */
+    val favorites: StateFlow<List<Track>> = combine(repository.tracks, userData.favoriteIds) { all, favs ->
+        all.orEmpty().filter { it.id in favs }.sortedWith(SortOrder.DateAdded).take(30)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Most recently played first; files that no longer exist are dropped. */
+    val recentlyPlayed: StateFlow<List<Track>> = combine(repository.tracks, userData.history) { all, hist ->
+        val byId = all.orEmpty().associateBy { it.id }
+        hist.sortedByDescending { it.lastPlayedAt }.mapNotNull { byId[it.trackId] }.take(20)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun addToQueue(track: Track) = player.addToQueue(track)
+    fun addAllToQueue(tracks: List<Track>) = player.addAllToQueue(tracks)
+    fun playNext(tracks: List<Track>) = player.playNext(tracks)
+    fun toggleFavorite(id: Long) { viewModelScope.launch { userData.toggleFavorite(id) } }
+
+    /** Sets favorite state for many tracks at once, only touching the ones that need to change. */
+    fun setFavorites(ids: Collection<Long>, favorite: Boolean) {
+        val current = favoriteIds.value
+        viewModelScope.launch { ids.filter { (it in current) != favorite }.forEach { userData.toggleFavorite(it) } }
+    }
 
     fun ensureLoaded() { if (repository.tracks.value == null) refresh() }
 

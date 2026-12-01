@@ -26,8 +26,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.rxplay.app.R
 
 /** Artwork with a warm gradient + note fallback shown until (or if) the image loads. */
+
 @Composable
 fun Artwork(uri: Uri?, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
     Box(
@@ -36,8 +40,19 @@ fun Artwork(uri: Uri?, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
             .background(Brush.linearGradient(listOf(WarmBeige, WarmAmber.copy(alpha = 0.7f)))),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Charcoal.copy(alpha = 0.55f))
-        if (uri != null) AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Image(
+            painter = painterResource(R.drawable.music_note),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            alpha = 0.85f,
+            modifier = Modifier.fillMaxSize(0.7f),
+        )
+        if (uri != null) AsyncImage(
+            model = uri,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

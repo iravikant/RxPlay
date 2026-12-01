@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shuffle_all" android:enabled="true" android:icon="@drawable/ic_shortcut_shuffle"
+        android:shortcutShortLabel="@string/shortcut_shuffle_short" android:shortcutLongLabel="@string/shortcut_shuffle_long">
+        <intent android:action="com.rxplay.app.action.SHUFFLE_ALL" android:targetPackage="com.rxplay.app" android:targetClass="com.rxplay.app.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="schedules" android:enabled="true" android:icon="@drawable/ic_shortcut_alarm"
+        android:shortcutShortLabel="@string/shortcut_schedules_short" android:shortcutLongLabel="@string/shortcut_schedules_long">
+        <intent android:action="com.rxplay.app.action.OPEN_SCHEDULES" android:targetPackage="com.rxplay.app" android:targetClass="com.rxplay.app.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="online" android:enabled="true" android:icon="@drawable/ic_shortcut_online"
+        android:shortcutShortLabel="@string/shortcut_online_short" android:shortcutLongLabel="@string/shortcut_online_long">
+        <intent android:action="com.rxplay.app.action.OPEN_ONLINE" android:targetPackage="com.rxplay.app" android:targetClass="com.rxplay.app.app.MainActivity" />
+    </shortcut>
+</shortcuts>

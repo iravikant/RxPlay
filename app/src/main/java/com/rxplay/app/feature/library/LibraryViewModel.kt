@@ -1,6 +1,10 @@
 package com.rxplay.app.feature.library
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import com.rxplay.app.core.util.UiMessenger
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.viewModelScope
 import com.rxplay.app.data.LibraryRepository
 import com.rxplay.app.data.UserDataRepository
@@ -37,12 +41,21 @@ class LibraryViewModel @Inject constructor(
     private val repository: LibraryRepository,
     private val userData: UserDataRepository,
     private val player: PlayerController,
+    private val messenger: UiMessenger,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
-    val query = MutableStateFlow("")
-    val sortOrder = MutableStateFlow(SortOrder.Title)
-    val filter = MutableStateFlow(LibraryFilter.All)
+    // Search text, sort and filter survive process death (SavedStateHandle) as well as rotation.
+    val query = MutableStateFlow(savedState.get<String>("query").orEmpty())
+    val sortOrder = MutableStateFlow(savedState.get<String>("sort")?.let { runCatching { SortOrder.valueOf(it) }.getOrNull() } ?: SortOrder.Title)
+    val filter = MutableStateFlow(savedState.get<String>("filter")?.let { runCatching { LibraryFilter.valueOf(it) }.getOrNull() } ?: LibraryFilter.All)
     val isRefreshing = MutableStateFlow(false)
+
+    init {
+        viewModelScope.launch { query.collect { savedState["query"] = it } }
+        viewModelScope.launch { sortOrder.collect { savedState["sort"] = it.name } }
+        viewModelScope.launch { filter.collect { savedState["filter"] = it.name } }
+    }
 
     private val prefs = combine(userData.favoriteIds, userData.history) { f, h -> f to h }
 
@@ -91,15 +104,36 @@ class LibraryViewModel @Inject constructor(
         hist.sortedByDescending { it.lastPlayedAt }.mapNotNull { byId[it.trackId] }.take(20)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun addToQueue(track: Track) = player.addToQueue(track)
-    fun addAllToQueue(tracks: List<Track>) = player.addAllToQueue(tracks)
-    fun playNext(tracks: List<Track>) = player.playNext(tracks)
-    fun toggleFavorite(id: Long) { viewModelScope.launch { userData.toggleFavorite(id) } }
+    fun addToQueue(track: Track) { player.addToQueue(track); messenger.show("Added to queue") }
+    fun addAllToQueue(tracks: List<Track>) { player.addAllToQueue(tracks); messenger.show(if (tracks.size == 1) "Added to queue" else "Added ${tracks.size} songs to queue") }
+    fun playNext(tracks: List<Track>) { player.playNext(tracks); messenger.show(if (tracks.size == 1) "Playing next" else "${tracks.size} songs will play next") }
+
+    /** Flips the favorite flag and tells the user what happened, with Undo. */
+    fun toggleFavorite(id: Long) {
+        viewModelScope.launch {
+            val nowFavorite = userData.toggleFavorite(id)
+            messenger.show(if (nowFavorite) "Added to favorites" else "Removed from favorites", "Undo") { viewModelScope.launch { userData.toggleFavorite(id) } }
+        }
+    }
+
+    /** "Shuffle all" from an app shortcut: waits for the library, then plays everything shuffled. */
+    fun shuffleAll() {
+        viewModelScope.launch {
+            ensureLoaded()
+            val all = repository.tracks.filterNotNull().first()
+            if (all.isEmpty()) messenger.show("No music found yet. Check audio access in Settings.")
+            else { player.playTracks(all.shuffled(), 0); messenger.show("Shuffling ${all.size} songs") }
+        }
+    }
 
     /** Sets favorite state for many tracks at once, only touching the ones that need to change. */
     fun setFavorites(ids: Collection<Long>, favorite: Boolean) {
         val current = favoriteIds.value
-        viewModelScope.launch { ids.filter { (it in current) != favorite }.forEach { userData.toggleFavorite(it) } }
+        viewModelScope.launch {
+            val changed = ids.filter { (it in current) != favorite }
+            changed.forEach { userData.toggleFavorite(it) }
+            if (changed.isNotEmpty()) messenger.show(if (favorite) "Added ${changed.size} to favorites" else "Removed ${changed.size} from favorites")
+        }
     }
 
     fun ensureLoaded() { if (repository.tracks.value == null) refresh() }

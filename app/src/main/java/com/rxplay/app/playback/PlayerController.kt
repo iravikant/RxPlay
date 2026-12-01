@@ -21,6 +21,7 @@ import com.rxplay.app.data.LibraryRepository
 import com.rxplay.app.core.util.QueueSnapshot
 import com.rxplay.app.core.util.SettingsStore
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,8 @@ class PlayerController @Inject constructor(
     private var sleepJob: Job? = null
     private var fadeJob: Job? = null
     private val snapshotTick = MutableStateFlow(0)
+    /** Bumped on seeks / track changes so the position flow re-reads even while paused. */
+    private val positionTick = MutableStateFlow(0)
     private var restoreStarted = false
     @Volatile private var restoreDone = false
 
@@ -69,12 +72,25 @@ class PlayerController @Inject constructor(
 
     private var controller: MediaController? = null
     private val pending = ArrayDeque<(MediaController) -> Unit>()
+    private var connecting = false
+    private var connectAttempts = 0
+
+    /** If the service dies or is killed, drop the dead handle and reconnect with backoff instead of going silent. */
+    private val controllerListener = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            Log.w(TAG, "MediaController disconnected; reconnecting")
+            this@PlayerController.controller = null
+            _state.value = _state.value.copy(connected = false)
+            scheduleReconnect()
+        }
+    }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             publish(player)
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) { publishQueue(player); snapshotTick.value++ }
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) snapshotTick.value++ // remember where we paused
+            if (events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) positionTick.value++
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             mediaItem?.mediaId?.toLongOrNull()?.let { id -> scope.launch { runCatching { userData.recordPlay(id) } } }
@@ -133,10 +149,18 @@ class PlayerController @Inject constructor(
     }
 
     private fun connect() {
+        if (connecting || controller != null) return
+        connecting = true
         val token = SessionToken(context, ComponentName(context, RxPlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = MediaController.Builder(context, token).setListener(controllerListener).buildAsync()
         future.addListener({
-            val c = try { future.get() } catch (e: Exception) { Log.e(TAG, "MediaController connect failed", e); return@addListener }
+            connecting = false
+            val c = try { future.get() } catch (e: Exception) {
+                Log.e(TAG, "MediaController connect failed", e)
+                if (connectAttempts >= MAX_CONNECT_ATTEMPTS) pending.clear() else scheduleReconnect()
+                return@addListener
+            }
+            connectAttempts = 0
             controller = c
             c.addListener(listener)
             publish(c); publishQueue(c)
@@ -144,8 +168,17 @@ class PlayerController @Inject constructor(
         }, ContextCompat.getMainExecutor(context))
     }
 
+    private fun scheduleReconnect() {
+        val wait = (500L shl connectAttempts.coerceAtMost(5)).coerceAtMost(15_000L) // 0.5 s … 15 s
+        connectAttempts++
+        scope.launch { delay(wait); connect() }
+    }
+
     private fun withController(block: (MediaController) -> Unit) {
-        controller?.let(block) ?: pending.addLast(block)
+        val c = controller
+        if (c != null) { block(c); return }
+        if (pending.size >= MAX_PENDING) pending.removeFirst() // never let commands pile up forever while disconnected
+        pending.addLast(block)
     }
 
     private fun publishQueue(p: Player) {
@@ -179,7 +212,7 @@ class PlayerController @Inject constructor(
 
     /** Position ticks only while playing, in its own flow so the rest of the UI doesn't recompose. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val position: Flow<Long> = state.map { it.isPlaying }.distinctUntilChanged().flatMapLatest { playing ->
+    val position: Flow<Long> = combine(state.map { it.isPlaying }.distinctUntilChanged(), positionTick) { playing, _ -> playing }.flatMapLatest { playing ->
         flow {
             emit(controller?.currentPosition ?: 0L)
             while (playing) { delay(500); emit(controller?.currentPosition ?: 0L) }
@@ -331,5 +364,5 @@ class PlayerController @Inject constructor(
                 .setArtworkUri(artworkUri).setIsPlayable(true).build()
         ).build()
 
-    private companion object { const val TAG = "PlayerController" }
+    private companion object { const val TAG = "PlayerController"; const val MAX_CONNECT_ATTEMPTS = 8; const val MAX_PENDING = 64 }
 }

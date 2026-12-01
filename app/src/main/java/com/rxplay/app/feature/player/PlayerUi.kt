@@ -89,7 +89,7 @@ private val MiniShape = RoundedCornerShape(24.dp)
 
 /** Mini player: warm gradient base + blurred artwork + legibility scrim; content is white on top. */
 @Composable
-fun MiniPlayer(vm: PlayerViewModel, onExpand: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(vm: PlayerViewModel, onExpand: () -> Unit, modifier: Modifier = Modifier, sharedArt: Modifier = Modifier) {
     val s by vm.state.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     Box(
@@ -103,7 +103,8 @@ fun MiniPlayer(vm: PlayerViewModel, onExpand: () -> Unit, modifier: Modifier = M
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Crossfade(s.mediaId, label = "mini-art") { Artwork(s.artworkUri, Modifier.size(48.dp), corner = 14.dp) }
+                    // The wrapper (not the cross-fading artwork) carries the shared-element key, so there is exactly one match.
+                    Box(sharedArt.size(48.dp)) { Crossfade(s.mediaId, label = "mini-art") { Artwork(s.artworkUri, Modifier.fillMaxSize(), corner = 14.dp) } }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(s.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(s.artist, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -146,7 +147,7 @@ private fun PlayPauseIcon(isPlaying: Boolean, buffering: Boolean) {
 }
 
 @Composable
-fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
+fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit, sharedArt: Modifier = Modifier) {
     val s by vm.state.collectAsStateWithLifecycle()
     val dark = LocalRxDark.current
     val artScale = animateFloatAsState(if (s.isPlaying) 1f else 0.92f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "art-scale")
@@ -188,7 +189,7 @@ fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
 
             if (landscape) {
                 Row(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ArtworkArea(s, { artScale.value }, Modifier.weight(1f).fillMaxHeight())
+                    ArtworkArea(s, { artScale.value }, Modifier.weight(1f).fillMaxHeight(), sharedArt)
                     Column(Modifier.weight(1f).fillMaxHeight().widthIn(max = 520.dp), verticalArrangement = Arrangement.Center) {
                         // Speed · favorite · stop sit between the artwork and the track name.
                         PlayerQuickActions(vm, s.mediaId, s.speed, onStop = stopAndCollapse)
@@ -201,7 +202,7 @@ fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
                 }
             } else {
                 // Artwork takes whatever space is left; actions, info, seek bar and controls are pinned below it.
-                ArtworkArea(s, { artScale.value }, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
+                ArtworkArea(s, { artScale.value }, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), sharedArt)
                 Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
                 PlayerQuickActions(vm, s.mediaId, s.speed, onStop = stopAndCollapse)
                 Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
@@ -222,14 +223,14 @@ fun FullPlayerScreen(vm: PlayerViewModel, onCollapse: () -> Unit) {
 
 /** Square artwork that fills the available area (never overflowing it) and is hidden if there is no sensible room. */
 @Composable
-private fun ArtworkArea(s: PlaybackUiState, scale: () -> Float, modifier: Modifier) {
+private fun ArtworkArea(s: PlaybackUiState, scale: () -> Float, modifier: Modifier, sharedArt: Modifier = Modifier) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight) - 8.dp // leave room for the shadow
         if (side >= 96.dp) {
             AnimatedContent(
                 targetState = s.mediaId to s.artworkUri, label = "art",
                 transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(250)) },
-                modifier = Modifier.size(side).graphicsLayer { scaleX = scale(); scaleY = scale() },
+                modifier = sharedArt.size(side).graphicsLayer { scaleX = scale(); scaleY = scale() },
             ) { (_, art) ->
                 Artwork(art, Modifier.fillMaxSize().shadow(24.dp, RoundedCornerShape(32.dp)), corner = 32.dp)
             }

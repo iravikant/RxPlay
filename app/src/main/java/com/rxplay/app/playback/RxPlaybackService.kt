@@ -1,6 +1,7 @@
 package com.rxplay.app.playback
 
 import android.app.PendingIntent
+import com.rxplay.app.core.util.NavIntents
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -50,7 +51,7 @@ class RxPlaybackService : MediaSessionService() {
         })
 
         val openApp = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, Intent(this, MainActivity::class.java).setAction(NavIntents.ACTION_OPEN_PLAYER),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Notification / lock-screen Stop button: ends the session (stops audio and clears the queue),

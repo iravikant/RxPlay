@@ -13,8 +13,9 @@ class UserDataRepository @Inject constructor(private val dao: UserDataDao) {
     val favoriteIds: Flow<Set<Long>> = dao.favoriteIds().map { it.toSet() }
     val history: Flow<List<HistoryEntity>> = dao.history()
 
-    suspend fun toggleFavorite(id: Long) {
-        if (dao.isFavorite(id)) dao.removeFavorite(id) else dao.addFavorite(FavoriteEntity(id, System.currentTimeMillis()))
-    }
+    /** Flips the favorite flag and returns the new state (true = now a favorite). */
+    suspend fun toggleFavorite(id: Long): Boolean =
+        if (dao.isFavorite(id)) { dao.removeFavorite(id); false }
+        else { dao.addFavorite(FavoriteEntity(id, System.currentTimeMillis())); true }
     suspend fun recordPlay(id: Long) = dao.recordPlay(id, System.currentTimeMillis())
 }

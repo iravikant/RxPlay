@@ -17,6 +17,8 @@ import com.rxplay.app.core.designsystem.RxPlayTheme
 import com.rxplay.app.core.util.SharedLinkBus
 import com.rxplay.app.feature.library.FilesViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import com.rxplay.app.core.util.AppNavigator
+import com.rxplay.app.core.util.NavIntents
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -24,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private val filesVm: FilesViewModel by viewModels()
     @Inject lateinit var sharedLinks: SharedLinkBus
     @Inject lateinit var settings: SettingsStore
+    @Inject lateinit var navigator: AppNavigator
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +58,9 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data?.let(filesVm::open)
             // Link shared from YouTube / a browser: the Online screen validates it before use.
-            Intent.ACTION_SEND -> if (intent.type == "text/plain") intent.getStringExtra(Intent.EXTRA_TEXT)?.let(sharedLinks::offer)
+            Intent.ACTION_SEND -> { if (intent.type == "text/plain") intent.getStringExtra(Intent.EXTRA_TEXT)?.let(sharedLinks::offer) }
+            // Notification tap (open player) and launcher shortcuts (shuffle all, schedules, online).
+            else -> NavIntents.eventFor(intent?.action)?.let(navigator::navigate)
         }
     }
 }

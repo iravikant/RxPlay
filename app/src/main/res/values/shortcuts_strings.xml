@@ -1,0 +1,8 @@
+<resources>
+    <string name="shortcut_shuffle_short">Shuffle all</string>
+    <string name="shortcut_shuffle_long">Shuffle all my music</string>
+    <string name="shortcut_schedules_short">Schedules</string>
+    <string name="shortcut_schedules_long">Open playback schedules</string>
+    <string name="shortcut_online_short">Online</string>
+    <string name="shortcut_online_long">Open streams and YouTube</string>
+</resources>

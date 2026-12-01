@@ -29,6 +29,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +58,8 @@ import com.rxplay.app.feature.playlists.PlaylistsPane
 enum class LibrarySection(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists"), Genres("Genres"), Folders("Folders"), Playlists("Playlists"), Files("Files") }
 
 /** Lets other screens (Home quick access) open the Library on a specific section/filter. */
-data class LibraryRequest(val section: LibrarySection, val filter: LibraryFilter? = null)
+/** [focusSearch] opens the keyboard in the search field (Home's search icon). */
+data class LibraryRequest(val section: LibrarySection, val filter: LibraryFilter? = null, val focusSearch: Boolean = false)
 
 @Composable
 fun LibraryScreen(
@@ -72,8 +76,9 @@ fun LibraryScreen(
         var sortMenu by remember { mutableStateOf(false) }
         var actionTrack by remember { mutableStateOf<Track?>(null) }
 
+        var focusSearch by remember { mutableStateOf(false) }
         LaunchedEffect(request) {
-            request?.let { section = it.section; vm.filter.value = it.filter ?: LibraryFilter.All; onRequestHandled() }
+            request?.let { section = it.section; vm.filter.value = it.filter ?: LibraryFilter.All; focusSearch = it.focusSearch; onRequestHandled() }
         }
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -113,7 +118,7 @@ fun LibraryScreen(
             ) { sec ->
             Column(Modifier.fillMaxSize()) {
             when (sec) {
-                LibrarySection.Songs -> SongsPane(vm, plVm, padding) { actionTrack = it }
+                LibrarySection.Songs -> SongsPane(vm, plVm, padding, focusSearch, onSearchFocused = { focusSearch = false }) { actionTrack = it }
                 LibrarySection.Albums -> BrowsePane(BrowseKind.Albums, vm, padding) { actionTrack = it }
                 LibrarySection.Artists -> BrowsePane(BrowseKind.Artists, vm, padding) { actionTrack = it }
                 LibrarySection.Genres -> BrowsePane(BrowseKind.Genres, vm, padding) { actionTrack = it }
@@ -129,7 +134,10 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun ColumnScope.SongsPane(vm: LibraryViewModel, plVm: PlaylistViewModel, padding: PaddingValues, onMore: (Track) -> Unit) {
+private fun ColumnScope.SongsPane(
+    vm: LibraryViewModel, plVm: PlaylistViewModel, padding: PaddingValues,
+    focusSearch: Boolean, onSearchFocused: () -> Unit, onMore: (Track) -> Unit,
+) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
@@ -155,6 +163,15 @@ private fun ColumnScope.SongsPane(vm: LibraryViewModel, plVm: PlaylistViewModel,
 
     AnimatedContent(selection.isEmpty(), transitionSpec = { rxSwapTransition(reduceMotion) }, label = "search-or-selection") { notSelecting ->
     if (notSelecting) Column {
+        // Asked to open search (e.g. from Home): focus the field and raise the keyboard once it is on screen.
+        val focusRequester = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(focusSearch) {
+            if (focusSearch) {
+                runCatching { focusRequester.requestFocus(); keyboard?.show() }
+                onSearchFocused()
+            }
+        }
         TextField(
             value = query, onValueChange = { vm.query.value = it }, singleLine = true,
             placeholder = { Text("Search songs, artists, albums") },
@@ -166,7 +183,7 @@ private fun ColumnScope.SongsPane(vm: LibraryViewModel, plVm: PlaylistViewModel,
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
                 focusedLeadingIconColor = MaterialTheme.colorScheme.onSurface, unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenGutter),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenGutter).focusRequester(focusRequester),
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = ScreenGutter), horizontalArrangement = Arrangement.spacedBy(8.dp),

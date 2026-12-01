@@ -149,18 +149,26 @@ fun RxPlayApp(
         }
     }
 
-    // Back order (later registration wins): 1) collapse the full player with the predictive-back animation,
-    // 2) go to the previous tab, 3) from Home the system exits the app.
+    // Back order. Handlers registered LATER win, and a handler stays where it was registered when it is merely
+    // enabled/disabled. So the player's handler exists only while the player is open: it is then always the newest,
+    // i.e. above sub-page handlers such as the Equalizer or an album detail that were registered earlier.
+    //   1) collapse the full player (predictive-back animation)  2) the screen's own sub-page/selection
+    //   3) previous tab  4) from Home the system exits the app.
     BackHandler(enabled = nav.canGoBack) { nav = nav.back() }
-    PredictiveBackHandler(enabled = expanded) { progress ->
-        try {
-            progress.collect { backProgress = it.progress }
-            expanded = false
-            delay(RxMotion.Medium + 60L) // let the exit animation finish before resetting the gesture transform
-            backProgress = 0f
-        } catch (e: CancellationException) {
-            backProgress = 0f
+    if (expanded) {
+        PredictiveBackHandler { progress ->
+            try {
+                progress.collect { backProgress = it.progress }
+                expanded = false
+            } catch (e: CancellationException) {
+                backProgress = 0f
+            }
         }
+    }
+    // Reset the gesture transform once the exit animation has finished (the handler above is gone by then).
+    LaunchedEffect(expanded) {
+        if (!expanded) delay(RxMotion.Medium + 60L)
+        backProgress = 0f
     }
 
     SharedTransitionLayout {
@@ -219,7 +227,7 @@ fun RxPlayApp(
                 ) { page ->
                     pageState.SaveableStateProvider(page) {
                         when (page) {
-                            AppTab.Home.index -> HomeScreen(padding, onOpenLibrary = { libraryRequest = it; nav = nav.navigate(AppTab.Library.index) }, onOpenSchedule = { nav = nav.navigate(AppTab.Schedule.index) })
+                            AppTab.Home.index -> HomeScreen(padding, onOpenLibrary = { libraryRequest = it; nav = nav.navigate(AppTab.Library.index) }, onOpenSchedule = { nav = nav.navigate(AppTab.Schedule.index) }, onOpenSettings = { nav = nav.navigate(AppTab.Settings.index) })
                             AppTab.Library.index -> LibraryScreen(padding, request = libraryRequest, onRequestHandled = { libraryRequest = null })
                             AppTab.Schedule.index -> ScheduleScreen(padding)
                             AppTab.Online.index -> OnlineScreen(padding)

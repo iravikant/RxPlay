@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rxplay.app.core.designsystem.EmberGlow
 import com.rxplay.app.core.designsystem.RxGradients
 import com.rxplay.app.core.util.formatDuration
 import kotlinx.coroutines.flow.Flow
@@ -64,7 +65,11 @@ import kotlin.math.roundToInt
  *  - only this composable recomposes on position ticks
  */
 @Composable
-fun RxSeekBar(position: Flow<Long>, durationMs: Long, mediaKey: Any?, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun RxSeekBar(
+    position: Flow<Long>, durationMs: Long, mediaKey: Any?, onSeek: (Long) -> Unit, modifier: Modifier = Modifier,
+    waveformSeed: Long? = null, accent: Color? = null, labelColor: Color? = null,
+) {
+    val wave = waveformSeed != null
     val pos by position.collectAsStateWithLifecycle(0L)
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -92,15 +97,20 @@ fun RxSeekBar(position: Flow<Long>, durationMs: Long, mediaKey: Any?, onSeek: (L
         seek(SeekMath.positionAt(fraction, dur))
     }
 
-    val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    val thumbColor = MaterialTheme.colorScheme.primary
-    val ring = MaterialTheme.colorScheme.surface
-    val gradient = RxGradients.accent
+    val inactive = if (accent != null) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val thumbColor = accent ?: MaterialTheme.colorScheme.primary
+    val ring = if (accent != null) Color.White else MaterialTheme.colorScheme.surface
+    val gradient = if (accent != null) Brush.horizontalGradient(listOf(EmberGlow, accent)) else RxGradients.accent
+    val barColor = Color.White.copy(alpha = 0.28f)
+    val textColor = labelColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val barSpacingPx = with(density) { 5.5.dp.toPx() }
+    val barCount = if (wave) ((widthPx - 2 * insetPx) / barSpacingPx).toInt().coerceAtLeast(8) else 0
+    val bars = remember(waveformSeed, barCount) { if (wave) WaveformShape.heights(waveformSeed!!, barCount) else FloatArray(0) }
     val shownMs = SeekMath.positionAt(shown, durationMs)
 
     Column(modifier.fillMaxWidth()) {
         Box(
-            Modifier.fillMaxWidth().height(44.dp)
+            Modifier.fillMaxWidth().height(if (wave) 78.dp else 44.dp)
                 .onSizeChanged { widthPx = it.width }
                 .semantics {
                     contentDescription = "Seek bar"
@@ -132,8 +142,19 @@ fun RxSeekBar(position: Flow<Long>, durationMs: Long, mediaKey: Any?, onSeek: (L
             Canvas(Modifier.matchParentSize()) {
                 val h = trackH.toPx(); val r = thumbR.toPx()
                 val left = insetPx; val usable = size.width - 2 * insetPx
-                val cy = size.height / 2
+                val cy = if (wave) size.height - 14.dp.toPx() else size.height / 2
                 val x = left + usable * shown
+                if (wave && bars.isNotEmpty()) {
+                    val regionH = size.height - 34.dp.toPx()
+                    val slot = usable / bars.size
+                    val barW = slot * 0.56f
+                    bars.forEachIndexed { i, hFrac ->
+                        val bh = (regionH * hFrac).coerceAtLeast(3.dp.toPx())
+                        val cx = left + slot * (i + 0.5f)
+                        val played = (i + 0.5f) / bars.size <= shown
+                        drawRoundRect(if (played) accent ?: thumbColor else barColor, Offset(cx - barW / 2, (regionH - bh) / 2), Size(barW, bh), CornerRadius(barW / 2))
+                    }
+                }
                 val corner = CornerRadius(h / 2)
                 drawRoundRect(inactive, Offset(left, cy - h / 2), Size(usable, h), corner)
                 if (x > left) drawRoundRect(gradient, Offset(left, cy - h / 2), Size(x - left, h), corner)
@@ -153,9 +174,10 @@ fun RxSeekBar(position: Flow<Long>, durationMs: Long, mediaKey: Any?, onSeek: (L
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
             val labelStyle = MaterialTheme.typography.labelMedium
-            Text(formatDuration(shownMs), style = labelStyle, color = if (dragging) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDuration(shownMs), style = labelStyle, color = if (dragging) (labelColor ?: MaterialTheme.colorScheme.onSurface) else textColor)
             Spacer(Modifier.weight(1f))
-            Text("-" + formatDuration((durationMs - shownMs).coerceAtLeast(0)), style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Waveform style shows the total length (like most players); the classic style shows time remaining.
+            Text(if (wave) formatDuration(durationMs) else "-" + formatDuration((durationMs - shownMs).coerceAtLeast(0)), style = labelStyle, color = textColor)
         }
     }
 }

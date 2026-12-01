@@ -220,3 +220,10 @@ private fun SleepDialog(vm: PlayerViewModel, active: Boolean, onDismiss: () -> U
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
+
+/** Sleep-timer dialog for callers outside this file (the redesigned player's "Sleep" tile). */
+@Composable
+fun PlayerSleepDialog(vm: PlayerViewModel, onDismiss: () -> Unit) {
+    val sleep by vm.sleepRemaining.collectAsStateWithLifecycle()
+    SleepDialog(vm, active = sleep != null, onDismiss = onDismiss)
+}
